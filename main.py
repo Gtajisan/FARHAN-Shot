@@ -1207,15 +1207,28 @@ class WiFiScanner:
 
     def prompt_network(self) -> str:
         os.system('clear')
-        # This is the corrected banner
         banner = f"""
-{yellow}╔════════════════════════════════════════════════════════╗{reset}
-{yellow}║{reset}                      {green}FARHAN-Shot{reset}                       {yellow}║{reset}
-{yellow}║{reset}                   {cyan}VERSION:{reset} {green}2.0.1{reset}                     {yellow}║{reset}
-{yellow}║{reset}       TOOL: {green}OneShot 0.0.2 (c) 2017 rofl0r{reset}          {yellow}║{reset}
-{yellow}║{reset}                 {cyan}AUTHOR:{reset} {green}FARHAN{reset}                     {yellow}║{reset}
-{yellow}║{reset}       GITHUB: {green}github.com/Gtajisan{reset}                 {yellow}║{reset}
-{yellow}╚════════════════════════════════════════════════════════╝{reset}
+{light_cyan}    ███████╗ █████╗ ██████╗ ██╗  ██╗ █████╗ ███╗   ██╗{reset}
+{light_cyan}    ██╔════╝██╔══██╗██╔══██╗██║  ██║██╔══██╗████╗  ██║{reset}
+{cyan}    █████╗  ███████║██████╔╝███████║███████║██╔██╗ ██║{reset}
+{cyan}    ██╔══╝  ██╔══██║██╔══██╗██╔══██║██╔══██║██║╚██╗██║{reset}
+{blue}    ██║     ██║  ██║██║  ██║██║  ██║██║  ██║██║ ╚████║{reset}
+{blue}    ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝{reset}
+{green}              ███████╗██╗  ██╗ ██████╗ ████████╗{reset}
+{green}              ██╔════╝██║  ██║██╔═══██╗╚══██╔══╝{reset}
+{light_green}              ███████╗███████║██║   ██║   ██║{reset}   
+{light_green}              ╚════██║██╔══██║██║   ██║   ██║{reset}   
+{yellow}              ███████║██║  ██║╚██████╔╝   ██║{reset}   
+{yellow}              ╚══════╝╚═╝  ╚═╝ ╚═════╝    ╚═╝{reset}
+
+{light_gray}    ════════════════════════════════════════════════════════{reset}
+{magenta}    ▶{reset} {white}Version:{reset} {green}2.0.2 Enhanced Edition{reset}
+{magenta}    ▶{reset} {white}Core Engine:{reset} {cyan}OneShot 0.0.2 © 2017 rofl0r{reset}
+{magenta}    ▶{reset} {white}Modified By:{reset} {light_cyan}FARHAN{reset}
+{magenta}    ▶{reset} {white}Repository:{reset} {light_blue}github.com/Gtajisan{reset}
+{light_gray}    ════════════════════════════════════════════════════════{reset}
+{red}    [{white}!{red}]{reset} {yellow}WiFi Security Assessment Tool - Use Ethically & Legally{reset}
+{light_gray}    ════════════════════════════════════════════════════════{reset}
 """
         print(banner)
 
