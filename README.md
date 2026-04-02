@@ -43,24 +43,6 @@ The tool integrates multiple attack strategies, intelligent PIN generation from 
 
 ---
 
-## Features
-
-| Feature | Description |
-|---|---|
-| **Pixie Dust Attack** | Offline WPS cracking using AP nonce/hash weaknesses (v1.5 extended logic) |
-| **Online WPS Bruteforce** | Smart sequential half-PIN bruteforce with rate-limit handling |
-| **WPS PIN Generation** | 3WiFi offline algorithms + 50+ vendor-specific static/MAC-based PINs |
-| **CSV PIN Database** | 3,336 known default PINs from `pins.csv` matched by MAC OUI prefix |
-| **WPS State Classifier** | Detects enabled/disabled/locked/rate-limited/PBC-mode WPS per AP |
-| **Router Behavior Analysis** | Classifies AP as safe / weak / patched based on WPS handshake behavior |
-| **Pixie Dust Susceptibility** | Detects modern RNG weakness and nonce weaknesses per AP |
-| **Wi-Fi Scanner** | Color-coded iw scanner highlighting vulnerable, locked, and stored APs |
-| **No Brute-force by Default** | Targeted attacks first — brute-force only when explicitly enabled |
-| **Structured Log System** | Detailed error/debug logs for diagnosing any handshake failure |
-| **Android/Termux Support** | Native Termux integration with MediaTek Wi-Fi driver support |
-| **Result Saving** | Saves cracked credentials to `.txt` and `.csv` report files |
-
----
 
 ## Requirements
 
@@ -314,6 +296,24 @@ FARHAN-Shot/
 ├── changes.txt        # Full changelog and commit history
 └── reports/           # Auto-created — stores cracked credentials (.txt and .csv)
 ```
+---
+## Features
+
+| Feature | Description |
+|---|---|
+| **Pixie Dust Attack** | Offline WPS cracking using AP nonce/hash weaknesses (v1.5 extended logic) |
+| **Online WPS Bruteforce** | Smart sequential half-PIN bruteforce with rate-limit handling |
+| **WPS PIN Generation** | 3WiFi offline algorithms + 50+ vendor-specific static/MAC-based PINs |
+| **CSV PIN Database** | 3,336 known default PINs from `pins.csv` matched by MAC OUI prefix |
+| **WPS State Classifier** | Detects enabled/disabled/locked/rate-limited/PBC-mode WPS per AP |
+| **Router Behavior Analysis** | Classifies AP as safe / weak / patched based on WPS handshake behavior |
+| **Pixie Dust Susceptibility** | Detects modern RNG weakness and nonce weaknesses per AP |
+| **Wi-Fi Scanner** | Color-coded iw scanner highlighting vulnerable, locked, and stored APs |
+| **No Brute-force by Default** | Targeted attacks first — brute-force only when explicitly enabled |
+| **Structured Log System** | Detailed error/debug logs for diagnosing any handshake failure |
+| **Android/Termux Support** | Native Termux integration with MediaTek Wi-Fi driver support |
+| **Result Saving** | Saves cracked credentials to `.txt` and `.csv` report files |
+
 
 ---
 
