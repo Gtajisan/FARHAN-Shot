@@ -1790,7 +1790,6 @@ class WiFiScanner:
                     {
                         'Security type': 'Unknown',
                         'WPS': False,
-                        'WPS version': '1.0',   # default; updated by handle_wps_version
                         'WPS locked': False,
                         'Model': '',
                         'Model number': '',
@@ -1835,12 +1834,8 @@ class WiFiScanner:
             networks[-1]['Security type'] = sec
 
         def handle_wps(line, result, networks):
+            # WPS field stores the version string, e.g. '1.0' or '2.0'
             networks[-1]['WPS'] = result.group(1)
-
-        def handle_wps_version(line, result, networks):
-            # Track actual WPS version advertised by AP for vulnerability highlighting
-            # Ref: https://github.com/chickendrop89/OneShot-Extended (scanner.py)
-            networks[-1]['WPS version'] = result.group(1)
 
         def handle_wpsLocked(line, result, networks):
             flag = int(result.group(1), 16)
@@ -1872,9 +1867,6 @@ class WiFiScanner:
             re.compile(r'(RSN):\t [*] Version: (\d+)'): handle_securityType,
             re.compile(r'(WPA):\t [*] Version: (\d+)'): handle_securityType,
             re.compile(r'WPS:\t [*] Version: (([0-9]*[.])?[0-9]+)'): handle_wps,
-            # Separate matcher to capture WPS config method version for vuln highlighting
-            # Ref: https://github.com/chickendrop89/OneShot-Extended (scanner.py)
-            re.compile(r' [*] Config method: .*Version: (([0-9]*[.])?[0-9]+)'): handle_wps_version,
             re.compile(r' [*] AP setup locked: (0x[0-9]+)'): handle_wpsLocked,
             re.compile(r' [*] Model: (.*)'): handle_model,
             re.compile(r' [*] Model Number: (.*)'): handle_modelNumber,
@@ -1947,17 +1939,18 @@ class WiFiScanner:
             model = '{} {}'.format(network['Model'], network['Model number'])
             essid = truncateStr(network['ESSID'], 25)
             deviceName = truncateStr(network['Device name'], 27)
-            wps_ver = network.get('WPS version', '?')
+            # WPS field stores the actual version string advertised by the AP ('1.0', '2.0', etc.)
+            wps_ver = network.get('WPS', '?') if network.get('WPS') else '?'
             line = '{:<4} {:<18} {:<25} {:<8} {:<4} {:<5} {:<27} {:<}'.format(
                 number, network['BSSID'], essid,
                 network['Security type'], network['Level'],
                 wps_ver, deviceName, model
                 )
-            # Check both model string AND device name against vuln_list
+            # Exact match against vuln DB — model string OR device name must appear verbatim
+            # in vulnwsc.txt. No fuzzy/substring matching to avoid false positives.
             is_vuln = self.vuln_list and (
                 model.strip() in self.vuln_list
                 or network['Device name'].strip() in self.vuln_list
-                or any(v in model for v in self.vuln_list if v)
             )
             if (network['BSSID'], network['ESSID']) in self.stored:
                 print(colored(line, color='yellow'))
@@ -1966,7 +1959,7 @@ class WiFiScanner:
             elif is_vuln:
                 print(colored(line, color='green'))
             elif wps_ver == '1.0':
-                # WPS 1.0 networks are higher risk — highlight in dark green
+                # WPS 1.0 advertised by AP — higher bruteforce success rate
                 # Ref: https://github.com/chickendrop89/OneShot-Extended (scanner.py)
                 print(colored(line, color='dark_green'))
             else:
@@ -1975,36 +1968,37 @@ class WiFiScanner:
         return network_list
 
     def prompt_network(self, clear=True) -> str:
-        """Scan and let the user pick a target network.
-        @clear — clear terminal before each scan (respects --clear / -c flag)
+        """Scan for WPS networks and let the user select a target.
+        Clears the terminal and shows the banner before every scan (matching
+        the original upstream behaviour).  Pass clear=False to skip the clear.
         """
+        rescan = True
+        networks = {}
         while True:
-            if clear:
+            if rescan:
                 os.system('clear')
-            print(_load_banner())
-
-            networks = self.iw_scanner()
-            if not networks:
-                print(f'{err} No WPS networks found.')
-                retry = input(f'{ask} Retry scan? [Y/n] ').strip().lower()
-                if retry == 'n':
-                    return None
-                continue
-
-            while True:
-                try:
-                    networkNo = input(f'{ask} Select target (Enter/r to rescan, 0 to exit): ').strip()
-                    if networkNo.lower() in ('r', ''):
-                        break          # break inner → re-scan outer loop
-                    if networkNo == '0':
-                        return None
-                    idx = int(networkNo)
-                    if idx in networks:
-                        net = networks[idx]
-                        return net['BSSID'], net.get('ESSID', '')
-                    print(f'{err} Number out of range (1–{max(networks.keys())})')
-                except ValueError:
-                    print(f'{err} Enter a number')
+                print(_load_banner())
+                networks = self.iw_scanner()
+                rescan = False
+                if not networks:
+                    print(f'{err} No WPS networks found.')
+                    inp = input(f'{ask} Press Enter to scan again, or type "exit" to quit: ').strip().lower()
+                    if inp == 'exit':
+                        return
+                    rescan = True
+                    continue
+            try:
+                networkNo = input(f'{ask} Select target (press Enter to refresh): ')
+                if networkNo.lower() in ('r', '0', ''):
+                    rescan = True
+                    continue
+                elif int(networkNo) in networks.keys():
+                    net = networks[int(networkNo)]
+                    return net['BSSID'], net.get('ESSID', '')
+                else:
+                    raise IndexError
+            except Exception:
+                print(f'{err} Invalid number')
 
 
 def ifaceUp(iface, down=False):
