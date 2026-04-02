@@ -1242,9 +1242,18 @@ class ConnectionStatus:
         self.bssid = ''
         self.essid = ''
         self.wpa_psk = ''
+        # ── Extended WPS state tracking ────────────────────────────────────────
+        self.wps_config_error = 0   # Config Error code from WPS-FAIL event (int)
+        self.rate_limited     = False  # True when AP returned config_error=18 (locked)
+        self.nack_time        = 0.0    # time.time() when WSC_NACK arrived
+        self.assoc_time       = 0.0    # time.time() when association was completed
 
     def isFirstHalfValid(self):
         return self.last_m_message > 5
+
+    def is_rate_limited(self):
+        """True when the AP explicitly reported it is locked/rate-limiting."""
+        return self.rate_limited or self.wps_config_error in (0x12, 0x13, 18, 19)
 
     def clear(self):
         self.__init__()
