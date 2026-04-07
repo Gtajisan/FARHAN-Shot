@@ -114,14 +114,6 @@ info = f'{blue}[{white}i{blue}]{reset}'
 warn = f'{yellow}[{white}!{yellow}]{reset}'
 p_status = f'{green}[{white}P{green}]{reset}'
 
-
-def ani(z):
-    """Animate text output character-by-character for a typewriter effect."""
-    for e in z + '\n':
-        sys.stdout.write(e)
-        sys.stdout.flush()
-        time.sleep(0.004)
-
 # Config loading removed for security - config.txt was empty
 
 
@@ -1275,23 +1267,11 @@ class Companion:
         return False
 
     def __credentialPrint(self, wps_pin=None, wpa_psk=None, essid=None):
-        sep = '═' * 70
-        print(f"\n{green}{sep}{reset}")
-        print(f"{green}[{white}✔{green}]{reset} {cyan}WIFI NAME     :{reset} {white}{essid}{reset}")
-        print(f"{green}[{white}✔{green}]{reset} {cyan}WIFI PASSWORD :{reset} {white}{wpa_psk}{reset}")
-        print(f"{green}[{white}✔{green}]{reset} {cyan}WIFI WPS PIN  :{reset} {white}{wps_pin}{reset}")
-        try:
-            wifi_txt = os.path.join(os.getcwd(), 'Wifi.txt')
-            with open(wifi_txt, 'a', encoding='utf-8') as f:
-                f.write('=' * 50 + '\n')
-                f.write(f' Wifi Name     : {essid}\n')
-                f.write(f' Wifi Password : {wpa_psk}\n')
-                f.write(f' Wifi Pin      : {wps_pin}\n')
-                f.write('=' * 50 + '\n')
-            print(f"{green}[{white}✔{green}]{reset} {cyan}SAVED TO      :{reset} {white}{wifi_txt}{reset}")
-        except Exception:
-            pass
-        print(f"{green}{sep}{reset}\n")
+        print(f"\n{green}{'='*50}{reset}")
+        print(f"{ok} {cyan}WPS PIN:{reset} {white}{wps_pin}{reset}")
+        print(f"{ok} {cyan}WPA PSK:{reset} {white}{wpa_psk}{reset}")
+        print(f"{ok} {cyan}AP SSID:{reset} {white}{essid}{reset}")
+        print(f"{green}{'='*50}{reset}\n")
         save_entry(
             ssid=essid,
             pin=wps_pin,
@@ -1737,7 +1717,6 @@ class WiFiScanner:
         print('Networks list:')
         print('{:<4} {:<18} {:<25} {:<8} {:<4} {:<27} {:<}'.format(
             '#', 'BSSID', 'ESSID', 'Sec.', 'PWR', 'WSC device name', 'WSC model'))
-        print('\n\033[1;32m' + '═' * 56 + '\033[1;37m')
 
         network_list_items = list(network_list.items())
         if args.reverse_scan:
