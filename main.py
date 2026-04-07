@@ -1749,7 +1749,13 @@ class WiFiScanner:
         networks = self.iw_scanner()
         if not networks:
             print(f'{err} No WPS networks found.')
-            return
+            print(f'{info} Tips: turn Wi-Fi on briefly then off, enable hotspot, disable location.')
+            for i in range(4, -1, -1):
+                sys.stdout.write(f'\r{warn} Auto-retrying in [{i + 1}] second(s)…  ')
+                sys.stdout.flush()
+                time.sleep(1)
+            print()
+            return self.prompt_network()
         while 1:
             try:
                 networkNo = input(f'{ask} Select target (press Enter to refresh): ')
