@@ -9,7 +9,7 @@ import subprocess
 import os
 import tempfile
 import shutil
-import atatexit
+import atexit
 import re
 import codecs
 import socket
