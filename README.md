@@ -13,21 +13,6 @@
 
 ---
 
-## Features
-
-- **Pixie Dust Attack** - Offline WPS attack without monitor mode
-- **3WiFi Offline WPS PIN Generator** - Integrated PIN generation
-- **Online WPS Bruteforce** - Full PIN space attack capability
-- **Wi-Fi Scanner** - Advanced scanning with highlighting based on iw
-- **Smart Bruteforce** - Intelligent PIN generation and testing
-- **Session Resume** - Save and resume cracking sessions
-- **Advanced Network Recon** - Fingerprinting and vendor detection
-- **Rate Limit Bypass** - Evasion techniques for locked APs
-- **Multi-Threaded Attacks** - Concurrent PIN testing
-- **Comprehensive Router Database** - 100+ vulnerable router models
-- **WPA2/WPA3 Cracking** - Handshake capture and dictionary attacks
-- **HTML Report Generation** - Professional penetration test reports
-- **Session Management** - Track and resume multiple sessions
 
 ## Requirements
 
@@ -76,6 +61,83 @@ bash FARHAN-Shot.sh
 ```
 
 ---
+## Complete Examples
+
+### Example 1: Basic Pixie Dust
+```console
+sudo FARHAN-Shot/python3 main.py -i wlan0 -K
+```
+
+### Example 2: Target Specific Network
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -K
+```
+
+### Example 3: Full Bruteforce
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B
+```
+
+### Example 4: Start from Known PIN
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B -p 1234
+```
+
+### Example 5: With Verbose and Save
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -K -v -w
+```
+
+### Example 6: Aggressive with Threading
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B --bruteforce-threads 8 -d 0
+```
+
+### Example 7: Session Management
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B -s mysession
+```
+
+### Example 8: Resume Session
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 --resume-session mysession
+```
+
+### Example 9: Evasion with MAC Spoofing
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B -M --spoof-mac
+```
+
+### Example 10: Advanced Recon
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 --advanced-recon --detect-weak-algo
+```
+
+### Example 11: Comprehensive Report
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -K --html-report --detailed-report --report-dir ./reports
+```
+
+### Example 12: Dictionary Attack
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -da --wordlist ./wordlists/rockyou.txt --dict-threads 4
+```
+
+### Example 13: Pixie Dust with Force
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -K -F -X
+```
+
+### Example 14: Rate Limit Bypass
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B --bypass-rate-limit --channel-hop
+```
+
+### Example 15: Loop Mode Scan
+```console
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -K -l
+```
+
 
 ## Complete Usage Guide
 
@@ -213,84 +275,23 @@ bash FARHAN-Shot.sh
 
 ---
 
-## Complete Examples
-
-### Example 1: Basic Pixie Dust
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -K
-```
-
-### Example 2: Target Specific Network
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -K
-```
-
-### Example 3: Full Bruteforce
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B
-```
-
-### Example 4: Start from Known PIN
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B -p 1234
-```
-
-### Example 5: With Verbose and Save
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -K -v -w
-```
-
-### Example 6: Aggressive with Threading
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B --bruteforce-threads 8 -d 0
-```
-
-### Example 7: Session Management
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B -s mysession
-```
-
-### Example 8: Resume Session
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 --resume-session mysession
-```
-
-### Example 9: Evasion with MAC Spoofing
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B -M --spoof-mac
-```
-
-### Example 10: Advanced Recon
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 --advanced-recon --detect-weak-algo
-```
-
-### Example 11: Comprehensive Report
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -K --html-report --detailed-report --report-dir ./reports
-```
-
-### Example 12: Dictionary Attack
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -da --wordlist ./wordlists/rockyou.txt --dict-threads 4
-```
-
-### Example 13: Pixie Dust with Force
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -K -F -X
-```
-
-### Example 14: Rate Limit Bypass
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -b 00:90:4C:C1:AC:21 -B --bypass-rate-limit --channel-hop
-```
-
-### Example 15: Loop Mode Scan
-```console
-cd FARHAN-Shot && sudo python3 main.py -i wlan0 -K -l
-```
 
 ---
+## Features
+
+- **Pixie Dust Attack** - Offline WPS attack without monitor mode
+- **3WiFi Offline WPS PIN Generator** - Integrated PIN generation
+- **Online WPS Bruteforce** - Full PIN space attack capability
+- **Wi-Fi Scanner** - Advanced scanning with highlighting based on iw
+- **Smart Bruteforce** - Intelligent PIN generation and testing
+- **Session Resume** - Save and resume cracking sessions
+- **Advanced Network Recon** - Fingerprinting and vendor detection
+- **Rate Limit Bypass** - Evasion techniques for locked APs
+- **Multi-Threaded Attacks** - Concurrent PIN testing
+- **Comprehensive Router Database** - 100+ vulnerable router models
+- **WPA2/WPA3 Cracking** - Handshake capture and dictionary attacks
+- **HTML Report Generation** - Professional penetration test reports
+- **Session Management** - Track and resume multiple sessions
 
 ## Troubleshooting
 
