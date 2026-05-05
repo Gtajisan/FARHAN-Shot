@@ -56,6 +56,7 @@
 Please note that root access is required.  
 ### Installation one line
 ```console
+curl -sSf https://raw.githubusercontent.com/Gtajisan/FARHAN-Shot_Termux_installer/master/installer.sh | bash && 
 curl -sL https://raw.githubusercontent.com/Gtajisan/FARHAN-Shot/refs/heads/dev/su.sh | bash && \
 sudo rm -rf FARHAN-Shot && \
 git clone --depth 1 https://github.com/Gtajisan/FARHAN-Shot.git && \
