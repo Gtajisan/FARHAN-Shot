@@ -117,15 +117,19 @@ p_status = f'{green}[{white}P{green}]{reset}'
 # Config loading removed for security - config.txt was empty
 
 
-def save_entry(ssid, pin, psk, file_path="store/FARHAN-Shot_crack_data.txt"):
+def save_entry(ssid, pin, psk, file_path=None):
     """
-    Saves the provided username, pin, password, and timestamp to the specified file.
-    :param username: The username to save.
-    :param pin: The pin to save.
-    :param password: The password to save.
+    Saves the provided ssid, pin, password, and timestamp to the specified file.
+    :param ssid: The network SSID to save.
+    :param pin: The WPS pin to save.
+    :param psk: The WPA password to save.
     :param file_path: Path to the file where the data will be saved.
     """
     try:
+        if file_path is None:
+            file_path = os.path.join(
+                os.path.dirname(os.path.realpath(__file__)), 'store', 'FARHAN-Shot_crack_data.txt'
+            )
         if not os.path.exists(file_path):
             os.makedirs(os.path.dirname(file_path), exist_ok=True)
             open(file_path, 'w').close()
@@ -963,8 +967,11 @@ def recvuntil(pipe, what):
 
 
 def get_hex(line):
-    a = line.split(':', 3)
-    return a[2].replace(' ', '').upper()
+    try:
+        a = line.split(':', 3)
+        return a[2].replace(' ', '').upper()
+    except IndexError:
+        return ''
 
 
 class PixiewpsData:
@@ -1142,38 +1149,59 @@ class Companion:
                     print(f'{info} Received WSC NACK')
                     print(f'{err} Error: wrong PIN code')
             elif 'Enrollee Nonce' in line and 'hexdump' in line:
-                self.pixie_creds.e_nonce = get_hex(line)
-                assert(len(self.pixie_creds.e_nonce) == 16*2)
-                if pixiemode:
-                    print(p_status + ' E-Nonce: {}'.format(self.pixie_creds.e_nonce))
+                val = get_hex(line)
+                if len(val) == 16 * 2:
+                    self.pixie_creds.e_nonce = val
+                    if pixiemode:
+                        print(p_status + ' E-Nonce: {}'.format(self.pixie_creds.e_nonce))
+                elif pixiemode:
+                    print(f'{warn} E-Nonce parse failed (got {len(val)//2 if val else 0} bytes, need 16) — retrying may help')
             elif 'DH own Public Key' in line and 'hexdump' in line:
-                self.pixie_creds.pkr = get_hex(line)
-                assert(len(self.pixie_creds.pkr) == 192*2)
-                if pixiemode:
-                    print(p_status + ' PKR: {}'.format(self.pixie_creds.pkr))
+                val = get_hex(line)
+                if len(val) == 192 * 2:
+                    self.pixie_creds.pkr = val
+                    if pixiemode:
+                        print(p_status + ' PKR: {}'.format(self.pixie_creds.pkr))
+                elif pixiemode:
+                    print(f'{warn} PKR parse failed (got {len(val)//2 if val else 0} bytes, need 192) — retrying may help')
             elif 'DH peer Public Key' in line and 'hexdump' in line:
-                self.pixie_creds.pke = get_hex(line)
-                assert(len(self.pixie_creds.pke) == 192*2)
-                if pixiemode:
-                    print(p_status + ' PKE: {}'.format(self.pixie_creds.pke))
+                val = get_hex(line)
+                if len(val) == 192 * 2:
+                    self.pixie_creds.pke = val
+                    if pixiemode:
+                        print(p_status + ' PKE: {}'.format(self.pixie_creds.pke))
+                elif pixiemode:
+                    print(f'{warn} PKE parse failed (got {len(val)//2 if val else 0} bytes, need 192) — retrying may help')
             elif 'AuthKey' in line and 'hexdump' in line:
-                self.pixie_creds.authkey = get_hex(line)
-                assert(len(self.pixie_creds.authkey) == 32*2)
-                if pixiemode:
-                    print(p_status + ' AuthKey: {}'.format(self.pixie_creds.authkey))
+                val = get_hex(line)
+                if len(val) == 32 * 2:
+                    self.pixie_creds.authkey = val
+                    if pixiemode:
+                        print(p_status + ' AuthKey: {}'.format(self.pixie_creds.authkey))
+                elif pixiemode:
+                    print(f'{warn} AuthKey parse failed (got {len(val)//2 if val else 0} bytes, need 32) — retrying may help')
             elif 'E-Hash1' in line and 'hexdump' in line:
-                self.pixie_creds.e_hash1 = get_hex(line)
-                assert(len(self.pixie_creds.e_hash1) == 32*2)
-                if pixiemode:
-                    print(p_status + ' E-Hash1: {}'.format(self.pixie_creds.e_hash1))
+                val = get_hex(line)
+                if len(val) == 32 * 2:
+                    self.pixie_creds.e_hash1 = val
+                    if pixiemode:
+                        print(p_status + ' E-Hash1: {}'.format(self.pixie_creds.e_hash1))
+                elif pixiemode:
+                    print(f'{warn} E-Hash1 parse failed (got {len(val)//2 if val else 0} bytes, need 32) — retrying may help')
             elif 'E-Hash2' in line and 'hexdump' in line:
-                self.pixie_creds.e_hash2 = get_hex(line)
-                assert(len(self.pixie_creds.e_hash2) == 32*2)
-                if pixiemode:
-                    print(p_status + ' E-Hash2: {}'.format(self.pixie_creds.e_hash2))
+                val = get_hex(line)
+                if len(val) == 32 * 2:
+                    self.pixie_creds.e_hash2 = val
+                    if pixiemode:
+                        print(p_status + ' E-Hash2: {}'.format(self.pixie_creds.e_hash2))
+                elif pixiemode:
+                    print(f'{warn} E-Hash2 parse failed (got {len(val)//2 if val else 0} bytes, need 32) — retrying may help')
             elif 'Network Key' in line and 'hexdump' in line:
                 self.connection_status.status = 'GOT_PSK'
-                self.connection_status.wpa_psk = bytes.fromhex(get_hex(line)).decode('utf-8', errors='replace')
+                try:
+                    self.connection_status.wpa_psk = bytes.fromhex(get_hex(line)).decode('utf-8', errors='replace')
+                except ValueError:
+                    self.connection_status.wpa_psk = ''
         elif ': State: ' in line:
             if '-> SCANNING' in line:
                 self.connection_status.status = 'scanning'
@@ -1574,13 +1602,14 @@ class WiFiScanner:
                 next(csvReader)
                 self.stored = []
                 for row in csvReader:
-                    self.stored.append(
-                        (
-                            row[1],   # BSSID
-                            row[2]    # ESSID
+                    if len(row) >= 3:
+                        self.stored.append(
+                            (
+                                row[1],   # BSSID
+                                row[2]    # ESSID
+                            )
                         )
-                    )
-        except FileNotFoundError:
+        except (FileNotFoundError, StopIteration):
             self.stored = []
 
     def iw_scanner(self) -> Dict[int, dict]:
@@ -1601,6 +1630,8 @@ class WiFiScanner:
             networks[-1]['BSSID'] = result.group(1).upper()
 
         def handle_essid(line, result, networks):
+            if not networks:
+                return
             try:
                 d = result.group(1)
                 networks[-1]['ESSID'] = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
@@ -1608,9 +1639,13 @@ class WiFiScanner:
                 networks[-1]['ESSID'] = ''
 
         def handle_level(line, result, networks):
+            if not networks:
+                return
             networks[-1]['Level'] = int(float(result.group(1)))
 
         def handle_securityType(line, result, networks):
+            if not networks:
+                return
             sec = networks[-1]['Security type']
             if result.group(1) == 'capability':
                 if 'Privacy' in result.group(2):
@@ -1631,24 +1666,43 @@ class WiFiScanner:
             networks[-1]['Security type'] = sec
 
         def handle_wps(line, result, networks):
+            if not networks:
+                return
             networks[-1]['WPS'] = result.group(1)
 
         def handle_wpsLocked(line, result, networks):
+            if not networks:
+                return
             flag = int(result.group(1), 16)
             if flag:
                 networks[-1]['WPS locked'] = True
 
         def handle_model(line, result, networks):
+            if not networks:
+                return
             d = result.group(1)
-            networks[-1]['Model'] = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+            try:
+                networks[-1]['Model'] = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+            except Exception:
+                networks[-1]['Model'] = d
 
         def handle_modelNumber(line, result, networks):
+            if not networks:
+                return
             d = result.group(1)
-            networks[-1]['Model number'] = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+            try:
+                networks[-1]['Model number'] = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+            except Exception:
+                networks[-1]['Model number'] = d
 
         def handle_deviceName(line, result, networks):
+            if not networks:
+                return
             d = result.group(1)
-            networks[-1]['Device name'] = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+            try:
+                networks[-1]['Device name'] = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+            except Exception:
+                networks[-1]['Device name'] = d
 
         cmd = 'iw dev {} scan'.format(self.interface)
         proc = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE,
@@ -1678,6 +1732,7 @@ class WiFiScanner:
                 res = re.match(regexp, line)
                 if res:
                     handler(line, res, networks)
+                    break
 
         # Filtering non-WPS networks
         networks = list(filter(lambda x: bool(x['WPS']), networks))
