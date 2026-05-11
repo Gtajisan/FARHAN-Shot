@@ -107,12 +107,12 @@ def _rebuild_indicators():
     """
     global ok, err, ask, info, warn, p_status
     if _USE_COLOR:
-        ok       = f'{green}[{reset}{bold}+{reset}{green}]{reset}'
-        err      = f'{red}[{reset}{bold}-{reset}{red}]{reset}'
-        ask      = f'{cyan}[{reset}{bold}?{reset}{cyan}]{reset}'
-        info     = f'{blue}[{reset}{bold}i{reset}{blue}]{reset}'
-        warn     = f'{yellow}[{reset}{bold}!{reset}{yellow}]{reset}'
-        p_status = f'{green}[{reset}{bold}P{reset}{green}]{reset}'
+        ok       = f'{green}[{white}+{green}]{reset}'
+        err      = f'{red}[{white}-{red}]{reset}'
+        ask      = f'{cyan}[{white}?{cyan}]{reset}'
+        info     = f'{blue}[{white}i{blue}]{reset}'
+        warn     = f'{yellow}[{white}!{yellow}]{reset}'
+        p_status = f'{green}[{white}P{green}]{reset}'
     else:
         ok       = '[+]'
         err      = '[-]'
