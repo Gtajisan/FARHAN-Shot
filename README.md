@@ -4,7 +4,7 @@
 
 # FARHAN-Shot
 
-### Advanced WPS Penetration Testing Tool — v2.1.0
+### Advanced WPS Penetration Testing Tool -- v2.1.0
 
 [![Python](https://img.shields.io/badge/Python-3.6+-yellow?style=flat-square&logo=python)](https://python.org)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Kali%20%7C%20Termux-orange?style=flat-square)](https://termux.com)
@@ -12,7 +12,7 @@
 [![Root](https://img.shields.io/badge/Root-Required-red?style=flat-square)]()
 [![Author](https://img.shields.io/badge/Author-Gtajisan-green?style=flat-square)](https://github.com/Gtajisan)
 
-> ⚠️ **For educational and authorized penetration testing only.**
+> [!] **For educational and authorized penetration testing only.**
 > Do NOT use on networks you do not own or have explicit written permission to test.
 > The author accepts no responsibility for misuse.
 
@@ -46,7 +46,7 @@
 
 ## Overview
 
-**FARHAN-Shot** is a production-grade WPS security auditing tool that runs entirely in managed mode — **no monitor mode required**.
+**FARHAN-Shot** is a production-grade WPS security auditing tool that runs entirely in managed mode -- **no monitor mode required**.
 
 It automates three attack vectors:
 
@@ -62,15 +62,15 @@ Built on top of `wpa_supplicant`, it works on Kali Linux, any Debian-based distr
 
 ## Features
 
-- **108+ WPS PIN algorithms** — covers virtually all consumer router brands
+- **108+ WPS PIN algorithms** -- covers virtually all consumer router brands
 - **Pixie Dust** with 3-pass chipset-aware cracking (Ralink, Broadcom, Realtek)
-- **Session-resumable bruteforce** — saves progress, resume any time
+- **Session-resumable bruteforce** -- saves progress, resume any time
 - **Wi-Fi scanner** with colour-coded vulnerability rating and signal bars
-- **Static PIN database** — 3,336 entries from `pins.csv`
-- **Auto-detects wireless interface** — `-i` flag is optional
+- **Static PIN database** -- 3,336 entries from `pins.csv`
+- **Auto-detects wireless interface** -- `-i` flag is optional
 - **JSON credential export** for scripting and post-processing
 - **`--scan-only`** / **`--channel`** scan filters
-- **`--all-pins`** — try every known algorithm for a BSSID
+- **`--all-pins`** -- try every known algorithm for a BSSID
 - **`--no-color`** for clean log files
 - **NetworkManager conflict detection** with fix command
 - **Android / Termux** fully supported
@@ -179,7 +179,7 @@ sudo python3 main.py [OPTIONS]
 
 | Flag | Description |
 |------|-------------|
-| `-b`, `--bssid <MAC>` | Target AP BSSID — skips interactive scan |
+| `-b`, `--bssid <MAC>` | Target AP BSSID -- skips interactive scan |
 | `--ssid <name>` | Target SSID label (informational, shown in output) |
 
 ### PIN Options
@@ -239,7 +239,7 @@ sudo python3 main.py -K
 # Specify interface
 sudo python3 main.py -i wlan0 -K
 
-# Skip scan — attack a known BSSID directly
+# Skip scan -- attack a known BSSID directly
 sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K
 
 # Attack with SSID label in output (purely informational)
@@ -267,12 +267,12 @@ sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K --timeout 60
 Your Device                  Target AP
     |                            |
     |------- WPS M1 ----------->|
-    |<------ WPS M2 ------------|   ← Enrollee nonce (E-Nonce) captured
+    |<------ WPS M2 ------------|   <- Enrollee nonce (E-Nonce) captured
     |------- WPS M3 ----------->|
-    |<------ WPS M4 ------------|   ← E-Hash1, E-Hash2 captured
-    |------- WSC NACK ----------|   ← Intentional abort
+    |<------ WPS M4 ------------|   <- E-Hash1, E-Hash2 captured
+    |------- WSC NACK ----------|   <- Intentional abort
     |                            |
-    ↓
+    v
  pixiewps cracks PIN offline using captured data
 ```
 
@@ -300,14 +300,14 @@ sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -B -d 2 -w
 
 **Progress display:**
 ```
-[i] [████████████░░░░░░░░] 61.5% | #6750 | PIN 6750001 | elapsed 00:12:34 | ETA 00:07:51 | 1.1s/pin
+[i] [############........] 61.5% | #6750 | PIN 6750001 | elapsed 00:12:34 | ETA 00:07:51 | 1.1s/pin
 ```
 
 ---
 
 ### 3. Scan Only
 
-Display all nearby WPS-enabled networks with signal strength, security type, vendor, and vulnerability color-coding — then exit without attacking.
+Display all nearby WPS-enabled networks with signal strength, security type, vendor, and vulnerability color-coding -- then exit without attacking.
 
 ```bash
 # Scan and display all WPS networks
@@ -330,19 +330,19 @@ sudo python3 main.py -i wlan0 --scan-only
 
 | Color | Meaning |
 |-------|---------|
-| 🟢 Green | Likely vulnerable — specific algorithm known, WPS2 absent |
-| 🔵 Cyan | Algorithm known, but WPS2 present (harder) |
-| 🔴 Red | WPS locked or WPA3 (likely not worth trying) |
-| 🟡 Yellow | Already cracked (in `reports/stored.csv`) |
+| [GREEN] Green | Likely vulnerable -- specific algorithm known, WPS2 absent |
+| [BLUE] Cyan | Algorithm known, but WPS2 present (harder) |
+| [RED] Red | WPS locked or WPA3 (likely not worth trying) |
+| [YELLOW] Yellow | Already cracked (in `reports/stored.csv`) |
 | White | Unknown OUI or generic algorithm only |
 
 **Signal bar legend:**
 ```
-[▓▓▓▓▓]  Excellent  (> -50 dBm)
-[▓▓▓▓░]  Good       (-50 to -60 dBm)
-[▓▓▓░░]  Fair       (-60 to -70 dBm)
-[▓▓░░░]  Weak       (-70 to -80 dBm)
-[▓░░░░]  Poor       (< -80 dBm)
+[#####]  Excellent  (> -50 dBm)
+[####.]  Good       (-50 to -60 dBm)
+[###..]  Fair       (-60 to -70 dBm)
+[##...]  Weak       (-70 to -80 dBm)
+[#....]  Poor       (< -80 dBm)
 ```
 
 ---
@@ -402,7 +402,7 @@ Output format (`results.json`):
 ]
 ```
 
-Multiple runs append to the same file — the JSON array grows with each cracked network.
+Multiple runs append to the same file -- the JSON array grows with each cracked network.
 
 ---
 
@@ -411,7 +411,7 @@ Multiple runs append to the same file — the JSON array grows with each cracked
 Return to the scan screen automatically after each attack attempt. Ideal for auditing multiple APs in sequence without restarting the tool.
 
 ```bash
-# Loop: scan → pick → attack → scan again
+# Loop: scan -> pick -> attack -> scan again
 sudo python3 main.py -i wlan0 -K -l
 
 # Loop with result saving
@@ -430,7 +430,7 @@ Press `Ctrl+C` while in loop mode and confirm with `y` to exit cleanly.
 If the target AP's WPS push-button is active (or has been recently pressed), associate directly without a PIN.
 
 ```bash
-# PBC — connect to any AP currently in PBC mode
+# PBC -- connect to any AP currently in PBC mode
 sudo python3 main.py -i wlan0 --pbc
 
 # PBC to a specific AP
@@ -481,39 +481,39 @@ sudo python3 main.py -i wlan0 --channel 1 -K -F -v
 ## Attack Flow Explained
 
 ```
-┌─────────────────────────────────────────────┐
-│              FARHAN-Shot v2.1.0             │
-└─────────────────┬───────────────────────────┘
-                  │
-         ┌────────▼────────┐
-         │   iw dev scan   │  Discovers all WPS-enabled APs
-         │  (WiFiScanner)  │  Colour-codes by vulnerability
-         └────────┬────────┘
-                  │  User selects target
-         ┌────────▼────────┐
-         │ wpa_supplicant  │  Starts WPS exchange
-         │  WPS_REG cmd    │  Sends M1 → collects M2,M3,M4…
-         └────────┬────────┘
-                  │
-         ┌────────▼────────┐       ┌────────────────────┐
-         │  Pixie Dust?    │──Yes──▶   pixiewps offline  │
-         │   -K flag       │       │   crack PIN from    │
-         └────────┬────────┘       │   E-Hash1/E-Hash2  │
-                  │ No             └────────┬───────────┘
-         ┌────────▼────────┐               │
-         │   Bruteforce    │               │ PIN found
-         │  0000 → 9999    │               │
-         └────────┬────────┘      ┌────────▼───────────┐
-                  │               │  Re-connect with   │
-                  └───────────────▶  cracked PIN →     │
-                                  │  grab WPA-PSK      │
-                                  └────────┬───────────┘
-                                           │
-                                  ┌────────▼───────────┐
-                                  │  Print + Save       │
-                                  │  BSSID / SSID /    │
-                                  │  PIN / PSK / Time  │
-                                  └────────────────────┘
++---------------------------------------------+
+|              FARHAN-Shot v2.1.0             |
++-----------------+---------------------------+
+                  |
+         +--------v--------+
+         |   iw dev scan   |  Discovers all WPS-enabled APs
+         |  (WiFiScanner)  |  Colour-codes by vulnerability
+         +--------+--------+
+                  |  User selects target
+         +--------v--------+
+         | wpa_supplicant  |  Starts WPS exchange
+         |  WPS_REG cmd    |  Sends M1 -> collects M2,M3,M4...
+         +--------+--------+
+                  |
+         +--------v--------+       +--------------------+
+         |  Pixie Dust?    |--Yes-->   pixiewps offline  |
+         |   -K flag       |       |   crack PIN from    |
+         +--------+--------+       |   E-Hash1/E-Hash2  |
+                  | No             +--------+-----------+
+         +--------v--------+               |
+         |   Bruteforce    |               | PIN found
+         |  0000 -> 9999    |               |
+         +--------+--------+      +--------v-----------+
+                  |               |  Re-connect with   |
+                  +--------------->  cracked PIN ->     |
+                                  |  grab WPA-PSK      |
+                                  +--------+-----------+
+                                           |
+                                  +--------v-----------+
+                                  |  Print + Save       |
+                                  |  BSSID / SSID /    |
+                                  |  PIN / PSK / Time  |
+                                  +--------------------+
 ```
 
 ---
@@ -567,7 +567,7 @@ sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K --timeout 60
 ```
 
 #### WPS lockout (`WPS-AP-SETUP-LOCKED`)
-The AP locked WPS after repeated attempts. The tool backs off automatically with exponential delay (60s → 120s → ... → 600s max). You can also:
+The AP locked WPS after repeated attempts. The tool backs off automatically with exponential delay (60s -> 120s -> ... -> 600s max). You can also:
 ```bash
 # Switch to Pixie Dust which only needs one handshake
 sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K
@@ -619,7 +619,7 @@ sudo python3 main.py -i wlan0 --scan-only
 
 <br><br>
 
-*FARHAN-Shot — built for security professionals and researchers.*
+*FARHAN-Shot -- built for security professionals and researchers.*
 *Use responsibly.*
 
 </div>
