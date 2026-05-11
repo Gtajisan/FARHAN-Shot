@@ -96,12 +96,32 @@ def _load_banner():
     return raw.decode().format(Y=yellow, G=green, C=cyan, R=reset)
 # -- End banner protection -------------------------------------------------------
 
-ok     = f'{green}[{white}+{green}]{reset}'
-err    = f'{red}[{white}-{red}]{reset}'
-ask    = f'{cyan}[{white}?{cyan}]{reset}'
-info   = f'{blue}[{white}i{blue}]{reset}'
-warn   = f'{yellow}[{white}!{yellow}]{reset}'
-p_status = f'{green}[{white}P{green}]{reset}'
+def _rebuild_indicators():
+    """(Re)build the six status-prefix indicators.
+
+    Called once at startup and again after --no-color is applied so
+    that the variables are always correct regardless of color mode.
+
+    With color   : colored bracket + reset+bold inner char + colored bracket
+    Without color: plain ASCII [+] [-] [?] [i] [!] [P]
+    """
+    global ok, err, ask, info, warn, p_status
+    if _USE_COLOR:
+        ok       = f'{green}[{reset}{bold}+{reset}{green}]{reset}'
+        err      = f'{red}[{reset}{bold}-{reset}{red}]{reset}'
+        ask      = f'{cyan}[{reset}{bold}?{reset}{cyan}]{reset}'
+        info     = f'{blue}[{reset}{bold}i{reset}{blue}]{reset}'
+        warn     = f'{yellow}[{reset}{bold}!{reset}{yellow}]{reset}'
+        p_status = f'{green}[{reset}{bold}P{reset}{green}]{reset}'
+    else:
+        ok       = '[+]'
+        err      = '[-]'
+        ask      = '[?]'
+        info     = '[i]'
+        warn     = '[!]'
+        p_status = '[P]'
+
+_rebuild_indicators()
 
 
 # -- Credential storage ----------------------------------------------------------
@@ -2673,9 +2693,10 @@ if __name__ == '__main__':
 
     args = parser.parse_args()
 
-    # Apply --no-color globally
+    # Apply --no-color globally, then rebuild indicators to match
     if args.no_color:
         _USE_COLOR = False
+    _rebuild_indicators()
 
     if sys.hexversion < 0x03060F0:
         die("Python 3.6 or above is required")
