@@ -344,3 +344,89 @@ COMPATIBILITY:
 ================================================================
   End of changelog
 ================================================================
+
+----------------------------------------------------------------
+COMMIT 8 — Comprehensive rewrite: v2.1.0
+----------------------------------------------------------------
+
+BUG FIXES:
+
+1. __prompt_wpspin returned dict instead of string (crash bug)
+   - Single-pin branch now returns pins[0]['pin'] (string).
+
+2. pinArris mutable-default-argument memo (wrong PINs across MACs)
+   - memo={} was a shared default arg; now created as a local var
+     inside pinArris, giving each call its own clean cache.
+
+3. smart_bruteforce bare args.loop (NameError risk)
+   - Replaced with getattr(globals().get('args'), 'loop', False).
+
+4. select imported inside __wps_connection (per-call import)
+   - Moved to module level as `import select as _select`.
+
+5. PIN deduplication missing in getSuggested / getSuggestedList
+   - Both methods now use a seen-set to skip duplicate PINs.
+
+6. WPS-FAIL swallowed before M4 in Pixie Dust mode
+   - WPS_FAIL is now only terminal in pixiemode once
+     last_m_message >= 4, ensuring E-Hash1/E-Hash2 are captured.
+
+7. pixiewps single-mode call → lower success rate
+   - Three-pass strategy: auto → chipset-hinted mode → remaining
+     modes → --force retry on "might be vulnerable" output.
+
+8. pinTrendNet byte-reversal step was missing
+   - Now correctly reverses NIC byte order before modulo.
+
+NEW CLI ARGUMENTS:
+   --ssid <name>         Target AP SSID (informational)
+   --scan-only           Show scan results and exit
+   --channel <n>         Filter scan to a specific channel
+   --all-pins            Try ALL generated PINs (not only suggested)
+   --no-color            Disable ANSI escape codes
+   -o / --output <json>  Export cracked credentials to JSON file
+   --timeout <s>         Per-connection WPS handshake timeout [30]
+
+NEW FEATURES:
+   - Auto-interface detection (_detect_interface): -i can be omitted
+   - Signal-strength ▓/░ bar in scan table (_signal_bar)
+   - Chipset-aware Pixie Dust (_chipset_mode_hint):
+     OUI → Ralink/Broadcom/Realtek chipset → best --mode tried first
+   - NetworkManager conflict warning on startup
+   - PixiewpsData.summary(): shows which crypto fields were captured
+   - BruteforceStatus: █/░ progress bar with ETA
+   - JSON credential export (-o / --output, append mode)
+   - Graceful SIGTERM handler
+
+NEW PIN ALGORITHMS (13 new MAC-based algorithms):
+   pinMercusys   — TP-Link sub-brand (Asia 2022-2025)
+   pinRuijie     — Ruijie/Reyee (Chinese ISP gear)
+   pinGLiNet     — GL.iNet travel routers
+   pinZTE        — ZTE ZXHN cross-XOR algorithm
+   pinXiaomi     — Xiaomi/Redmi half-byte fold
+   pinNetgear    — Netgear OUI-seeded NIC hash
+   pinSagemcom   — Sagemcom NIC × prime
+   pinZyxel      — Zyxel OUI-XOR-NIC × prime
+   pinBSS        — BSS/MediaLink reverse-XOR NIC
+   pinAVMFritz   — AVM FRITZ!Box OUI-XOR + nibble rotation
+   pinBuffalo    — Buffalo WHR byte-pair XOR
+   pinAlcatel    — Alcatel/Nokia ONT reversed-NIC XOR OUI
+   pinTechnicolor — Technicolor/Thomson NIC × prime + OUI nibble
+
+OUI VENDOR DATABASE:
+   Expanded from ~60 to 250+ prefixes.
+   Added 2022-2025 TP-Link AX/Wi-Fi6, Mercusys, Ruijie, GL.iNet,
+   Honor, FiberHome, GPON/OLT ISP gear, phone hotspot OUIs.
+
+CODE QUALITY:
+   - Type annotations on key public methods
+   - Companion.cleanup() fully guarded with try/except
+   - wpa_supplicant startup with 30s deadline loop + actionable errors
+   - iw_scanner: ch14, 5GHz, 6GHz channel parsing fixed
+   - WPS2.0 and WPA3 detection added to scan table
+   - All ANSI codes wrapped in _c() / _USE_COLOR toggle
+   - Version bumped to 2.1.0
+
+================================================================
+  End of changelog
+================================================================
