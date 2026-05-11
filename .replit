@@ -1,3 +1,6 @@
-modules = ["python-3.11"]
+modules = ["python-3.12", "bash"]
 [agent]
 expertMode = true
+
+[nix]
+channel = "stable-25_05"
