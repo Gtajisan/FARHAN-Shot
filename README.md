@@ -115,7 +115,7 @@ pkg install git tsu python wpa-supplicant pixiewps iw openssl -y
 termux-setup-storage
 git clone --depth 1 https://github.com/Gtajisan/FARHAN-Shot.git
 cd FARHAN-Shot
-sudo python3 main.py --help
+sudo python3 main.py -i wlan0 -K
 ```
 
 ### Update
@@ -138,10 +138,10 @@ sudo rm -rf FARHAN-Shot
 
 ```bash
 # Auto-detect interface, scan, pick target, Pixie Dust
-sudo python3 main.py -K
+sudo python3 FARHAN-Shot/main.py -i wlan0 --iface-down -K
 
 # Specify interface explicitly
-sudo python3 main.py -i wlan0 -K
+cd FARHAN-Shot && sudo python3 main.py -i wlan0 -K
 
 # Attack a known BSSID directly
 sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K
