@@ -59,7 +59,7 @@ bold = "\033[1m"; dim = "\033[2m"; underline = "\033[4m"
 blink = "\033[5m"; reverse = "\033[7m"; hidden = "\033[8m"
 
 # -- Color toggle (--no-color support) ------------------------------------------
-_USE_COLOR = True
+_USE_COLOR = hasattr(sys.stdout, 'isatty') and sys.stdout.isatty()
 
 def _strip_ansi(s: str) -> str:
     return re.sub(r'\033\[[0-9;]*m', '', s)
@@ -96,12 +96,20 @@ def _load_banner():
     return raw.decode().format(Y=yellow, G=green, C=cyan, R=reset)
 # -- End banner protection -------------------------------------------------------
 
-ok       = f'{green}[{white}+{green}]{reset}'
-err      = f'{red}[{white}-{red}]{reset}'
-ask      = f'{cyan}[{white}?{cyan}]{reset}'
-info     = f'{blue}[{white}i{blue}]{reset}'
-warn     = f'{yellow}[{white}!{yellow}]{reset}'
-p_status = f'{green}[{white}P{green}]{reset}'
+if _USE_COLOR:
+    ok       = f'{green}[{white}+{green}]{reset}'
+    err      = f'{red}[{white}-{red}]{reset}'
+    ask      = f'{cyan}[{white}?{cyan}]{reset}'
+    info     = f'{blue}[{white}i{blue}]{reset}'
+    warn     = f'{yellow}[{white}!{yellow}]{reset}'
+    p_status = f'{green}[{white}P{green}]{reset}'
+else:
+    ok       = '[+]'
+    err      = '[-]'
+    ask      = '[?]'
+    info     = '[i]'
+    warn     = '[!]'
+    p_status = '[P]'
 
 
 # -- Credential storage ----------------------------------------------------------
