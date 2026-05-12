@@ -125,11 +125,11 @@ def save_entry(ssid, pin, psk, file_path=None):
         now = datetime.now()
         timestamp = now.strftime("%Y-%m-%d %I:%M:%S %p")
         entry = (
-            f"-> TOOL: FARHAN-Shot by @Gtajisan \n"
-            f"-> SSID: {ssid}\n"
-            f"-> PIN: {pin}\n"
-            f"-> Pass: {psk}\n"
-            f"-> TIME: {timestamp}\n"
+            f"➠ TOOL: FARHAN-Shot by @Gtajisan \n"
+            f"➠ SSID: {ssid}\n"
+            f"➠ PIN: {pin}\n"
+            f"➠ Pass: {psk}\n"
+            f"➠ TIME: {timestamp}\n"
             "----------------------------------------\n"
         )
         with open(file_path, "a") as file:
