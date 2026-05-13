@@ -96,20 +96,12 @@ def _load_banner():
     return raw.decode().format(Y=yellow, G=green, C=cyan, R=reset)
 # -- End banner protection -------------------------------------------------------
 
-if _USE_COLOR:
-    ok       = f'{green}[{white}+{green}]{reset}'
-    err      = f'{red}[{white}-{red}]{reset}'
-    ask      = f'{cyan}[{white}?{cyan}]{reset}'
-    info     = f'{blue}[{white}i{blue}]{reset}'
-    warn     = f'{yellow}[{white}!{yellow}]{reset}'
-    p_status = f'{green}[{white}P{green}]{reset}'
-else:
-    ok       = '[+]'
-    err      = '[-]'
-    ask      = '[?]'
-    info     = '[i]'
-    warn     = '[!]'
-    p_status = '[P]'
+ok       = f'{green}[{white}+{green}]{reset}'
+err      = f'{red}[{white}-{red}]{reset}'
+ask      = f'{cyan}[{white}?{cyan}]{reset}'
+info     = f'{blue}[{white}i{blue}]{reset}'
+warn     = f'{yellow}[{white}!{yellow}]{reset}'
+p_status = f'{green}[{white}P{green}]{reset}'
 
 
 # -- Credential storage ----------------------------------------------------------
