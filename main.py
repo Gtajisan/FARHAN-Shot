@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 import sys
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8')
 import subprocess
 import os
 import tempfile
@@ -117,11 +121,11 @@ def save_entry(ssid, pin, psk, file_path=None):
         now = datetime.now()
         timestamp = now.strftime("%Y-%m-%d %I:%M:%S %p")
         entry = (
-            f"[*] TOOL: FARHAN-Shot by @Gtajisan \n"
-            f"[*] SSID: {ssid}\n"
-            f"[*] PIN: {pin}\n"
-            f"[*] Pass: {psk}\n"
-            f"[*] TIME: {timestamp}\n"
+            f"\u27a0 TOOL: FARHAN-Shot by @Gtajisan \n"
+            f"\u27a0 SSID: {ssid}\n"
+            f"\u27a0 PIN: {pin}\n"
+            f"\u27a0 Pass: {psk}\n"
+            f"\u27a0 TIME: {timestamp}\n"
             "----------------------------------------\n"
         )
         with open(file_path, "a") as file:
