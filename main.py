@@ -105,6 +105,7 @@ err      = f'{red}[{white}-{red}]{reset}'
 ask      = f'{cyan}[{white}?{cyan}]{reset}'
 info     = f'{blue}[{white}i{blue}]{reset}'
 warn     = f'{yellow}[{white}!{yellow}]{reset}'
+USER_HOME = os.path.expanduser('~')
 p_status = f'{green}[{white}P{green}]{reset}'
 
 
