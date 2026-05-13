@@ -342,7 +342,7 @@ COMPATIBILITY:
   LICENSE          — No changes.
 
 ================================================================
-  End of changelog
+  End of v2.1.0 changelog
 ================================================================
 
 ----------------------------------------------------------------
@@ -426,6 +426,68 @@ CODE QUALITY:
    - WPS2.0 and WPA3 detection added to scan table
    - All ANSI codes wrapped in _c() / _USE_COLOR toggle
    - Version bumped to 2.1.0
+
+================================================================
+  End of v2.1.0 section
+================================================================
+
+----------------------------------------------------------------
+COMMIT 9 — Advanced feature merge from reference script (v2.2.0)
+----------------------------------------------------------------
+
+MOTIVATION:
+   Merged all remaining features from decoded_script_1778676713464.py
+   into main.py without removing any existing FARHAN-Shot code.
+
+NEW PIN ALGORITHMS (4 new MAC-based):
+   pinArch     — Arcadyan/SKY XOR-sum algo (20 OUIs)
+   pinComtrend — Comtrend DSL MAC-based algo (13 OUIs)
+   pinTpLink   — TP-Link last-4-bytes MAC algo (15 OUIs)
+   pinHuawei   — Huawei INFINITUM nibble-XOR algo (11 OUIs)
+
+NEW MODEL-SPECIFIC OUI ENTRIES IN _suggest() (60+ new entries):
+   40 TP-Link models (WR/WA/WDR/TD-W series, Archer AX/BE),
+   Netgear RAX/BEX, ASUS ZenWifi, D-Link AX, Belkin/Linksys AX,
+   Amazon Eero, Xiaomi Mi/Redmi, Tenda AX/BE, Huawei AX,
+   ZyXEL AX, Realme AX5500, OnePlus 6 hotspot
+
+EXTENDED OUI TABLES:
+   pin28  +10, pin32  +14, pinASUS +44, pinZyxel +18 new prefixes
+
+NEW CLASSES (14 added after WiFiScanner):
+   StorageManager, SessionManager, ReportGenerator, RFKill,
+   NetworkManager, OnlineBruteforcer, DictionaryAttackModule,
+   WeakAlgorithmDetector, AdvancedNetworkRecon, RateLimitBypass,
+   SessionResumeManager, AdvancedReportGenerator,
+   PINAlgorithms, AdvancedPINAlgorithms
+
+COMPANION CLASS ENHANCEMENTS:
+   __init__: advanced_options dict, attack_stats dict, 10 new attrs
+   New methods: save_session(), load_session(), change_mac_address(),
+                handle_attack_failure(), apply_delays(),
+                display_attack_progress()
+
+BRUTEFORCE ENHANCEMENTS:
+   __first_half_bruteforce / __second_half_bruteforce:
+     max_attempts check, attack_stats tracking, apply_delays(),
+     change_mac_address(), display_attack_progress() every 10 tries,
+     handle_attack_failure() on WPS_FAIL/NACK, save_session() every 50
+   smart_bruteforce: load_session() at start, resume from saved mask
+
+NEW CLI ARGUMENTS (16 new):
+   -M/--mac-changer, -L/--ignore-locks, -g/--max-attempts,
+   --recurring-delay, --fail-wait, -T/--m57-timeout, -s/--session,
+   --html-report, --csv-output, --pin-algo, --handle-rfkill,
+   --use-nm, --advanced-recon, --detect-weak-algo,
+   --bypass-rate-limit, --wordlist
+
+ENTRY POINT:
+   Builds _advanced_options dict; calls RFKill, NetworkManager,
+   AdvancedNetworkRecon, WeakAlgorithmDetector, DictionaryAttackModule
+   as appropriate; passes advanced_options to all Companion() calls;
+   generates HTML/CSV reports on success; --pin-algo PIN generation.
+
+VERSION: 2.2.0
 
 ================================================================
   End of changelog
