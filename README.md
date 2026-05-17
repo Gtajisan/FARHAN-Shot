@@ -6,7 +6,7 @@
 
 <p><em>Advanced WPS Penetration Testing Framework</em></p>
 
-[![Version](https://img.shields.io/badge/version-2.1.0-brightgreen?style=for-the-badge)](https://github.com/Gtajisan/FARHAN-Shot)
+[![Version](https://img.shields.io/badge/version-2.2.0-brightgreen?style=for-the-badge)](https://github.com/Gtajisan/FARHAN-Shot)
 [![Python](https://img.shields.io/badge/Python-3.6%2B-blue?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Kali%20%7C%20Termux-orange?style=for-the-badge&logo=linux&logoColor=white)](https://termux.com)
 [![Root](https://img.shields.io/badge/Root-Required-red?style=for-the-badge&logo=superuser&logoColor=white)]()
@@ -435,7 +435,7 @@ sudo python3 main.py -i wlan0 --channel 1 -K -F -v
 
 ```
                     +---------------------------+
-                    |      FARHAN-Shot v2.1.0   |
+                    |      FARHAN-Shot v2.2.0   |
                     +-------------+-------------+
                                   |
                     +-------------v-------------+
