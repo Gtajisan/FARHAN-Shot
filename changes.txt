@@ -490,5 +490,79 @@ ENTRY POINT:
 VERSION: 2.2.0
 
 ================================================================
+  End of v2.2.0 section
+================================================================
+
+----------------------------------------------------------------
+COMMIT 10 — Bug-fix pass: v2.3.0
+----------------------------------------------------------------
+
+BUG FIXES (13 issues resolved):
+
+1. BruteforceStatus.display_status() — Wrong progress formula for
+   second-half bruteforce. Formula int(mask[:4])*1000 + int(mask[4:7])
+   produced values up to 9,999,999 against a total of 11,000, making
+   the progress bar and ETA completely wrong. Fixed to
+   10000 + int(mask[4:7]) so progress accurately counts 0–11000.
+
+2. smart_bruteforce() — Unconditional `raise KeyboardInterrupt` at end
+   of bruteforce loop fired even after a successful PIN crack, printing
+   "Aborting..." and saving a session file unnecessarily. Fixed: raise
+   is now conditional on `connection_status.status != 'GOT_PSK'`.
+
+3. single_connection() — Returned bare `True` on success; callers that
+   checked `isinstance(_result, dict)` (e.g. HTML/CSV report generation)
+   never triggered. Now returns a credential dict with bssid, essid,
+   wps_pin, wpa_psk, and timestamp keys. All callers that use a boolean
+   test remain unaffected (non-empty dict is truthy).
+
+4. __wps_connection() timeout — Used fragile `getattr(globals().get
+   ('args'), 'timeout', 30) or 30` to read the timeout. Now uses
+   `self.timeout` which is already correctly populated from
+   advanced_options by __init__. Also corrected Companion.__init__
+   default from 10 s to 30 s (consistent with argparse default).
+
+5. StorageManager._load_from_legacy_txt() — Quote stripping used
+   .strip("'") (single quotes) but stored.csv is written with
+   csv.QUOTE_ALL which uses double quotes. All five strip calls
+   changed to .strip('"').
+
+6. save_entry() — `open(file_path, 'w').close()` was a file-descriptor
+   leak (GC-dependent close). Replaced with `with open(file_path, 'w'):
+   pass`.
+
+7. _oui_algo_map — Was an instance-level attribute; every new WPSpin()
+   object rebuilt the entire 600-entry OUI→algo reverse-lookup dict.
+   Now a class-level variable (WPSpin._oui_algo_map), built exactly once
+   on the first _suggest() call and shared across all instances.
+
+8. _suggest() / _oui_algo_map condition — Changed `if not hasattr(self,
+   '_oui_algo_map')` to `if WPSpin._oui_algo_map is None` to properly
+   guard the class-level attribute.
+
+9. AdvancedNetworkRecon.get_channel_info() — 2.4 GHz frequency 2484 MHz
+   (channel 14, Japan) was mapped to channel 15 by the generic formula
+   (freq - 2412) // 5 + 1. Added explicit freq == 2484 → channel 14
+   branch, matching the fix already present in WiFiScanner.
+
+10. _OUI_VENDOR duplicate key — OUI BC:3F:8F appeared twice: once
+    correctly as 'ZTE' and again as 'Xiaomi'. Python silently overwrote
+    the ZTE entry. The incorrect Xiaomi entry was removed.
+
+11. recvuntil() dead code — Function defined but never called anywhere.
+    Removed.
+
+12. WiFiScanner.iw_scanner() regex — Inner scan loop called
+    re.match(regexp, line) where regexp is an already-compiled
+    re.Pattern object. Changed to regexp.match(line) to use the
+    compiled pattern's method directly.
+
+13. WPSpin class variable declaration — Added explicit class-level
+    _oui_algo_map: Optional[Dict[str, List[str]]] = None annotation
+    alongside the existing _csv_cache class variable for consistency.
+
+VERSION: 2.3.0
+
+================================================================
   End of changelog
 ================================================================

@@ -40,7 +40,7 @@ import threading
 import queue
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-__version__ = '2.2.0'
+__version__ = '2.3.0'
 
 # -- ANSI color definitions ------------------------------------------------------
 red = "\033[1;31m"
@@ -133,7 +133,8 @@ def save_entry(ssid, pin, psk, file_path=None):
             )
         if not os.path.exists(file_path):
             os.makedirs(os.path.dirname(file_path), exist_ok=True)
-            open(file_path, 'w').close()
+            with open(file_path, 'w'):
+                pass
         now = datetime.now()
         timestamp = now.strftime("%Y-%m-%d %I:%M:%S %p")
         entry = (
@@ -200,7 +201,7 @@ _OUI_VENDOR = {
     '48D539': 'Tenda', '78D3B5': 'Tenda', 'BC5141': 'Tenda',
     # ZTE
     '28D18F': 'ZTE', '4C54B9': 'ZTE', '9C4B5F': 'ZTE',
-    'BC3F8F': 'ZTE', '48A4D2': 'ZTE', 'B4B362': 'ZTE',
+    'BC3F8F': 'ZTE',  '48A4D2': 'ZTE', 'B4B362': 'ZTE',
     '0015EB': 'ZTE', '7C4F1E': 'ZTE', '00E0FC': 'ZTE',
     '483CE3': 'ZTE', '703ACB': 'ZTE', '88B111': 'ZTE',
     '04E035': 'ZTE', '54B827': 'ZTE', '64136C': 'ZTE', '74A78E': 'ZTE',
@@ -216,7 +217,7 @@ _OUI_VENDOR = {
     'AC4A56': 'Xiaomi', 'D4614E': 'Xiaomi', 'D866B9': 'Xiaomi',
     'F8A45F': 'Xiaomi', '001C40': 'Xiaomi', '34CE00': 'Xiaomi',
     '98FAE3': 'Xiaomi', '0ABFCE': 'Xiaomi', '40A5A8': 'Xiaomi',
-    '58DDFA': 'Xiaomi', 'BC3F8F': 'Xiaomi',
+    '58DDFA': 'Xiaomi',
     # Netgear
     '001B2F': 'Netgear', '001E2A': 'Netgear', '20E52A': 'Netgear',
     '28C68E': 'Netgear', '2CB05D': 'Netgear', '30469A': 'Netgear',
@@ -899,6 +900,10 @@ class WPSpin:
     # Shared across all WPSpin instances; populated on first load per file path.
     _csv_cache: Dict[str, List[tuple]] = {}
 
+    # Class-level OUI→algo reverse-lookup map; built once on first _suggest() call,
+    # then shared across every WPSpin instance for O(1) lookups.
+    _oui_algo_map: Optional[Dict[str, List[str]]] = None
+
     def append_from_pin_csv(self, pin_file_path: str, mac: str) -> None:
         """Load static PINs from pins.csv for the given MAC prefix.
 
@@ -1257,14 +1262,14 @@ class WPSpin:
         # Build OUI->algo reverse lookup map on first call only (lazy init).
         # Subsequent calls are O(1) dict lookup instead of O(#algos * #OUIs_per_algo).
         # With ~40 algos × ~15 OUIs avg = ~600 comparisons per query → now 1 dict lookup.
-        if not hasattr(self, '_oui_algo_map'):
-            self._oui_algo_map: Dict[str, List[str]] = {}
+        if WPSpin._oui_algo_map is None:
+            WPSpin._oui_algo_map = {}
             for _aid, _masks in algorithms.items():
                 for _oui in _masks:
-                    self._oui_algo_map.setdefault(_oui.upper(), []).append(_aid)
+                    WPSpin._oui_algo_map.setdefault(_oui.upper(), []).append(_aid)
 
         oui6 = mac[:6]
-        res: List[str] = list(self._oui_algo_map.get(oui6, []))
+        res: List[str] = list(WPSpin._oui_algo_map.get(oui6, []))
 
         if self.algos['pinGeneric']['static']:
             res.append('pinGeneric')
@@ -1669,16 +1674,6 @@ class WPSpin:
         return self._algo_dsl_mac_sn(mac.integer - 2, sn, {'bx': [129, 65, 6, 10, 136, 80, 33]})
 
 
-# -- Helpers ---------------------------------------------------------------------
-def recvuntil(pipe, what):
-    s = ''
-    while True:
-        inp = pipe.stdout.read(1)
-        if inp == '':
-            return s
-        s += inp
-        if what in s:
-            return s
 
 
 def get_hex(line):
@@ -1806,7 +1801,7 @@ class BruteforceStatus:
             if len(self.mask) == 4:
                 tried = int(self.mask)
             elif len(self.mask) >= 7:
-                tried = int(self.mask[:4]) * 1000 + int(self.mask[4:7])
+                tried = 10000 + int(self.mask[4:7])
             else:
                 tried = 0
         except ValueError:
@@ -1856,7 +1851,7 @@ class Companion:
         self.advanced_options  = advanced_options or {}
         self.delay             = self.advanced_options.get('delay', 0)
         self.lock_delay        = self.advanced_options.get('lock_delay', 60)
-        self.timeout           = self.advanced_options.get('timeout', 10)
+        self.timeout           = self.advanced_options.get('timeout', 30)
         self.m57_timeout       = self.advanced_options.get('m57_timeout', 0.40)
         self.fail_wait         = self.advanced_options.get('fail_wait', 0)
         self.max_attempts      = self.advanced_options.get('max_attempts', 0)
@@ -2337,8 +2332,7 @@ class Companion:
             print(self._explain_wpas_not_ok_status(cmd, r))
             return False
 
-        # Use timeout from global args if available
-        conn_timeout = getattr(globals().get('args'), 'timeout', 30) or 30
+        conn_timeout = self.timeout
         deadline = time.time() + conn_timeout
 
         while True:
@@ -2422,7 +2416,13 @@ class Companion:
                     os.remove(filename)
                 except FileNotFoundError:
                     pass
-            return True
+            return {
+                'bssid':     bssid or '',
+                'essid':     self.connection_status.essid,
+                'wps_pin':   pin or '',
+                'wpa_psk':   self.connection_status.wpa_psk,
+                'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            }
 
         elif pixiemode:
             if self.pixie_creds.got_all():
@@ -2598,7 +2598,8 @@ class Companion:
                 f_half = mask[:4]
                 s_half = mask[4:]
                 self.__second_half_bruteforce(bssid, f_half, s_half, delay)
-            raise KeyboardInterrupt
+            if self.connection_status.status != 'GOT_PSK':
+                raise KeyboardInterrupt
         except KeyboardInterrupt:
             print("\nAborting...")
             filename = self.sessions_dir + '{}.run'.format(bssid.replace(':', '').upper())
@@ -2971,7 +2972,7 @@ class WiFiScanner:
                 return False
             line = line.strip('\t')
             for regexp, handler in matchers.items():
-                res = re.match(regexp, line)
+                res = regexp.match(line)
                 if res:
                     handler(line, res, networks)
                     break
@@ -3179,9 +3180,9 @@ class StorageManager:
                     elif line.startswith('ESSID:'):
                         cur['essid'] = line.split(':', 1)[1].strip()
                     elif line.startswith('WPS PIN:'):
-                        cur['pin'] = line.split(':', 1)[1].strip().strip("'")
+                        cur['pin'] = line.split(':', 1)[1].strip().strip('"')
                     elif line.startswith('WPA PSK:'):
-                        cur['password'] = line.split(':', 1)[1].strip().strip("'")
+                        cur['password'] = line.split(':', 1)[1].strip().strip('"')
             except Exception:
                 pass
         if os.path.exists(stored_csv):
@@ -3192,13 +3193,13 @@ class StorageManager:
                             continue
                         parts = line.strip().split(';')
                         if len(parts) >= 5:
-                            bssid = parts[1].strip().strip("'")
+                            bssid = parts[1].strip().strip('"')
                             if bssid and ':' in bssid:
                                 self.cracked_networks[bssid.upper()] = {
-                                    'timestamp': parts[0].strip().strip("'"),
-                                    'essid': parts[2].strip().strip("'"),
-                                    'pin': parts[3].strip().strip("'"),
-                                    'password': parts[4].strip().strip("'"),
+                                    'timestamp': parts[0].strip().strip('"'),
+                                    'essid': parts[2].strip().strip('"'),
+                                    'pin': parts[3].strip().strip('"'),
+                                    'password': parts[4].strip().strip('"'),
                                     'status': 'legacy',
                                 }
             except Exception:
@@ -3629,7 +3630,10 @@ class AdvancedNetworkRecon:
                         channel_info['freq'] = freq
                         if 2412 <= freq <= 2484:
                             channel_info['band']    = '2.4GHz'
-                            channel_info['channel'] = (freq - 2412) // 5 + 1
+                            if freq == 2484:
+                                channel_info['channel'] = 14
+                            else:
+                                channel_info['channel'] = (freq - 2412) // 5 + 1
                         elif 5160 <= freq <= 5885:
                             channel_info['band']    = '5GHz'
                             channel_info['channel'] = (freq - 5000) // 5
