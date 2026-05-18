@@ -629,3 +629,247 @@ ZyXEL P-660HW-T3 1.0
 ZyXEL VMG1312-B10D 1.0
 ZyXEL VMG3312-B10A 1.0
 ZyXEL Wireless AP Router NBG-417N
+Archer AX10 2.0
+Archer AX10 3.0
+Archer AX12 1.0
+Archer AX12 2.0
+Archer AX1500 2.0
+Archer AX1500 3.0
+Archer AX1800 2.0
+Archer AX1800 3.0
+Archer AX20 2.0
+Archer AX23 2.0
+Archer AX3000 1.0
+Archer AX3000 2.0
+Archer AX5400 1.0
+Archer AX72 1.0
+Archer AX73 2.0
+Archer AX75 1.0
+Archer AX80 1.0
+Archer AXE75 1.0
+Archer AXE95 1.0
+Archer C2 6.0
+Archer C50 7.0
+Archer C5 5.0
+Archer C60 3.0
+Archer C6 5.0
+Archer C7 6.0
+Archer C80 2.0
+Archer C9 6.0
+Archer VR600 2.0
+Archer VR900 3.0
+Archer VR2800 1.0
+ASUS RT-AX53U RT2860 2.0
+ASUS RT-AX55 RT2860 2.0
+ASUS RT-AX56U RT2860 2.0
+ASUS RT-AX58U RT2860 2.0
+ASUS RT-AX68U RT2860 2.0
+ASUS RT-AX82U RT2860 2.0
+ASUS RT-AX86S RT2860
+ASUS RT-AX86U RT2860 2.0
+ASUS RT-AX88U RT2860 2.0
+ASUS RT-AX92U RT2860 2.0
+ASUS RT-AXE7800 RT2860
+ASUS TUF-AX3000 RT2860
+ASUS TUF-AX5400 RT2860
+ASUS ZenWiFi AX RT2860
+ASUS ZenWiFi AX Mini RT2860
+ASUS ZenWiFi Pro XT12 RT2860
+Archer AX55 Pro 1.0
+D-Link DIR-X1560 A1
+D-Link DIR-X1860 A1
+D-Link DIR-X1860 A2
+D-Link DIR-X3260 A1
+D-Link DIR-X4860 A1
+D-Link DIR-X5460 A1
+D-Link DIR-842 C1
+D-Link DIR-842 C2
+D-Link DIR-853 A1
+D-Link DIR-867 A1
+D-Link DIR-878 A1
+D-Link DIR-882 A2
+D-Link DIR-2660 A1
+D-Link COVR-X1860 A1
+Deco M4 2.0
+Deco M5 3.0
+Deco M9 Plus 2.0
+Deco X20 1.0
+Deco X20 2.0
+Deco X50 1.0
+Deco X50 2.0
+Deco X60 1.0
+Deco X68 1.0
+Deco X90 1.0
+Deco XE75 1.0
+EC230-G5 1.0
+EC330-G5 1.0
+Huawei AX3 1.0
+Huawei AX3 Pro 1.0
+Huawei EG8145V5 1.0
+Huawei EG8141A5 1.0
+Huawei HG8145V5 1.0
+Huawei HG8247W5 1.0
+Huawei B535-232 1.0
+Huawei B535-235 1.0
+Huawei B618s-22d 1.0
+Huawei B628-265 1.0
+Huawei WS5800 1.0
+Huawei WS7100 1.0
+Huawei WS7200 1.0
+GL.iNet GL-AXT1800 1.0
+GL.iNet GL-AX1800 2.0
+GL.iNet GL-MT3000 1.0
+GL.iNet GL-MT6000 1.0
+GL.iNet GL-MT2500 1.0
+GL.iNet GL-SFT1200 1.0
+Keenetic Air KN-1610 1.0
+Keenetic City KN-1510 1.0
+Keenetic Extra KN-1711 1.0
+Keenetic Giant KN-2610 1.0
+Keenetic Hero KN-1011 1.0
+Keenetic Peak KN-2710 1.0
+Keenetic Runner KN-2210 1.0
+Keenetic Speedster KN-3012 1.0
+Keenetic Viva KN-1910 1.0
+Linksys E5600 1.0
+Linksys E7350 1.0
+Linksys E8450 1.0
+Linksys MR7350 1.0
+Linksys MR9600 1.0
+Linksys Wireless Router E5400
+Linksys Wireless Router E7500
+Linksys Wireless Router MX4200
+Mercusys AC1200 2.0
+Mercusys AC12G 2.0
+Mercusys MR20 2.0
+Mercusys MR30G 2.0
+Mercusys MR50G 2.0
+Mercusys MR70X 1.0
+Mercusys MR80X 1.0
+Mercusys MW325R 3.0
+Mercusys MW330HP 2.0
+Netgear AX1800 RT2860
+Netgear AX3000 RT2860
+Netgear AX5400 RT2860
+Netgear RAX10 RT2860 2.0
+Netgear RAX20 RT2860 2.0
+Netgear RAX40E RT2860
+Netgear RAX45 RT2860 2.0
+Netgear RAX50S RT2860
+Netgear RAX80 RT2860
+Netgear RAX120 RT2860
+Netgear RAX200 RT2860
+Netgear Orbi RBR50 RT2860
+Netgear Orbi RBS50 RT2860
+Netgear Orbi RBR750 RT2860
+NETGEAR Wireless Access Point RAX10
+NETGEAR Wireless Access Point RAX20
+NETGEAR Wireless Access Point RAX40
+NETGEAR Wireless Access Point RAX80
+Phicomm K3 A1
+Phicomm K3C A2
+Redmi AX5400 RT2860
+Redmi Router AX6 RT2860
+Redmi Router AX6S RT2860
+RE650 4.0
+RE705X 1.0
+RE815X 1.0
+RE900XD 1.0
+ROG Rapture GT-AX11000 RT2860
+ROG Rapture GT-AX6000 RT2860
+ROG Rapture GT-AXE11000 RT2860
+RT-AC68P 1.0
+Ruijie RG-EW1200 1.0
+Ruijie RG-EW1800GX PRO 1.0
+Ruijie RG-EW3200GX PRO 1.0
+Ruijie Reyee RG-E5 1.0
+Sagemcom F@ST 3686 1.0
+Sagemcom F@ST 3890 1.0
+Sagemcom F@ST 5250 2.0
+Sagemcom F@ST 5366 1.0
+Sagemcom F@ST 5380 1.0
+Sagemcom F@ST 5655V2 1.0
+Technicolor TC4400 1.0
+Technicolor TC7230 1.0
+Technicolor TG389 1.0
+Technicolor TG789vac v2
+Technicolor TG799vac 1.0
+Tenda AX1500 1.0
+Tenda AX1800 1.0
+Tenda AX3000 1.0
+Tenda AX6000 1.0
+Tenda MX3 1.0
+Tenda MX6 1.0
+Tenda MX12 1.0
+Tenda AC10 5.0
+Tenda AC10 6.0
+Tenda AC21 4.0
+Tenda AC23 2.0
+Tenda W30E 1.0
+Tenda W18E 1.0
+TL-MR6400 5.0
+TL-MR6500v 1.0
+TL-WA1801 1.0
+TL-WR840N 7.0
+TL-WR841N 15.0
+TL-WR845N 5.0
+TL-WR940N 8.0
+Totolink A720R 1.0
+Totolink A3002R 2.0
+Totolink A6004NS 1.0
+Totolink A8000RU 1.0
+Totolink X5000R 2.0
+Totolink X6000R 1.0
+TP-Link Archer AX10 2.0
+TP-Link Archer AX20 2.0
+TP-Link Archer AX50 2.0
+TP-Link Archer AX55 1.0
+TP-Link Archer AX73 2.0
+TP-Link Archer C6 5.0
+TP-Link Archer C80 2.0
+VN020-F3v2 1.0
+VN020-F3v3 1.0
+Wavlink AX1800 1.0
+Wavlink AX3000 1.0
+Wavlink WL-WN573HX3 1.0
+Wavlink WL-WN579X3 1.0
+Wi-Fi Protected Setup Router RT-AX53U
+Wi-Fi Protected Setup Router RT-AX55
+Wi-Fi Protected Setup Router RT-AX56U
+Wi-Fi Protected Setup Router RT-AX58U
+Wi-Fi Protected Setup Router RT-AX68U
+Wi-Fi Protected Setup Router RT-AX82U
+Wi-Fi Protected Setup Router TUF-AX3000
+Wi-Fi Protected Setup Router TUF-AX5400
+Xiaomi AX1800 2.0
+Xiaomi AX3000 2.0
+Xiaomi AX3200 1.0
+Xiaomi AX3600 2.0
+Xiaomi AX6 RT2860
+Xiaomi AX6000 RT2860 2.0
+Xiaomi AX6S RT2860
+Xiaomi AX9000 RT2860 2.0
+Xiaomi BE7000 RT2860
+Xiaomi Mi Router AX1800 1.0
+Xiaomi Mi Router AX3000 1.0
+Xiaomi Mi Router AX3600 1.0
+Xiaomi Mi Router AX6000 1.0
+Xiaomi Redmi Router AX5400 1.0
+Xiaomi Redmi Router AX6S 1.0
+XC220-G3v 2.0
+ZTE MF286A 1.0
+ZTE MF286D 1.0
+ZTE MF289F 1.0
+ZTE ZXHN F670L 1.0
+ZTE ZXHN H267N 1.0
+ZTE ZXHN H268N 1.0
+ZTE ZXHN H288A 1.0
+ZTE ZXHN H368A 1.0
+ZTE ZXHN H388X 2.0
+ZyXEL AX7501-B0 1.0
+ZyXEL EX3301-T0 1.0
+ZyXEL EX5501-B0 1.0
+ZyXEL VMG3625-T50B 1.0
+ZyXEL VMG4005-B50A 1.0
+ZyXEL VMG8825-T50K 1.0
+ZyXEL WSM20 1.0

