@@ -566,3 +566,28 @@ VERSION: 2.3.0
 ================================================================
   End of changelog
 ================================================================
+
+Changelog v3.1.0:
+  - 25 new ISP-specific WPS PIN algorithms (global coverage: AU/FR/IT/ES/US/CA/UK/NL/CH/DE)
+  - SSID-based PIN hint derivation (_ssid_pin_hint) for pattern-matching default SSIDs
+  - Rich startup information panel with system env, interface, tool status, and DB counts
+  - PixiewpsData.partial_ok() -- enables partial Pixie Dust when only PKE+E-Hash1/2 present
+  - PixiewpsData.missing_critical() -- actionable missing-field diagnostics for operators
+  - Improved __runPixiewps pre-flight check: abort cleanly on insufficient data
+  - PixiewpsData.summary() upgraded: colour-coded ✓/✗ per field, status line, partial flag
+  - ConnectionStatus: m_message_time + attempt_start_time + auth_failures tracking
+  - __handle_wpas: wall-clock timestamp recorded on every M-message receipt
+  - Expanded OUI vendor table with 50+ ISP-deployed hardware entries
+  - _suggest algorithms extended: 26 new ISP OUI-to-algo mappings
+  - pins.csv expanded: additional MAC prefixes for 2022-2025 hardware families
+  - vulnwsc.txt expanded: 200+ new device strings (WiFi 6/6E/ISP 2022-2025 models)
+
+Changelog v3.0.0:
+  - Modular refactoring of all internal components (single-file architecture)
+  - RSSI / noise-floor signal quality filtering with --min-rssi flag
+  - Long-distance network deprioritization and SNR scoring
+  - Pixie Dust multi-pass optimization with M-message specific timeouts
+  - Extended WPS PIN database: 30+ new vendor algorithms (2022-2025 models)
+  - Graceful exception handling for packet loss, channel hop, and lock events
+  - Adaptive timeout escalation for consecutive WPS failures
+  - Enhanced OUI vendor table with 50+ new entries
