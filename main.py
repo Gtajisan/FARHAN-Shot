@@ -157,29 +157,37 @@ p_status = f'{green}[{white}P{green}]{reset}'
 
 # -- Credential storage ----------------------------------------------------------
 def save_entry(ssid, pin, psk, file_path=None):
+    """Append cracked credentials to the persistent crack-data store file.
+
+    Always writes regardless of --write flag.  Errors are reported to stderr
+    instead of being silently swallowed.
+    """
     try:
         if file_path is None:
             file_path = os.path.join(
                 os.path.dirname(os.path.realpath(__file__)), 'store', 'FARHAN-Shot_crack_data.txt'
             )
-        if not os.path.exists(file_path):
-            os.makedirs(os.path.dirname(file_path), exist_ok=True)
-            with open(file_path, 'w'):
-                pass
+        dir_path = os.path.dirname(file_path)
+        if dir_path:
+            os.makedirs(dir_path, exist_ok=True)
         now = datetime.now()
         timestamp = now.strftime("%Y-%m-%d %I:%M:%S %p")
         entry = (
             f"\u27a0 TOOL: FARHAN-Shot by @Gtajisan \n"
-            f"\u27a0 SSID: {ssid}\n"
-            f"\u27a0 PIN: {pin}\n"
-            f"\u27a0 Pass: {psk}\n"
+            f"\u27a0 SSID: {ssid or 'N/A'}\n"
+            f"\u27a0 PIN:  {pin  or 'N/A'}\n"
+            f"\u27a0 Pass: {psk  or 'N/A'}\n"
             f"\u27a0 TIME: {timestamp}\n"
             "----------------------------------------\n"
         )
-        with open(file_path, "a") as file:
+        with open(file_path, "a", encoding='utf-8') as file:
             file.write(entry)
-    except Exception:
-        pass
+    except PermissionError as e:
+        sys.stderr.write(f'[!] save_entry: permission denied writing to {file_path}: {e}\n')
+    except OSError as e:
+        sys.stderr.write(f'[!] save_entry: OS error writing to {file_path}: {e}\n')
+    except Exception as e:
+        sys.stderr.write(f'[!] save_entry: unexpected error: {e}\n')
 
 
 # -- OUI vendor lookup table -----------------------------------------------------
@@ -3064,8 +3072,8 @@ class Companion:
         user_home = str(pathlib.Path.home())
         self.sessions_dir = f'{user_home}/.FARHAN-Shot/sessions/'
         self.pixiewps_dir = f'{user_home}/.FARHAN-Shot/pixiewps/'
-        self.reports_dir  = os.path.dirname(os.path.realpath(__file__)) + '/reports/'
-        for d in (self.sessions_dir, self.pixiewps_dir):
+        self.reports_dir  = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'reports', '')
+        for d in (self.sessions_dir, self.pixiewps_dir, self.reports_dir):
             os.makedirs(d, exist_ok=True)
 
         self.generator      = WPSpin()
@@ -3251,10 +3259,14 @@ class Companion:
             self.connection_status.lock_wait = min(wait * 2, 600)
             print(f'{warn} WPS is locked on this AP! Backing off for {wait}s...')
             print(f'{info} Tip: try again after lockout expires or use -K Pixie Dust mode')
-            for i in range(wait, 0, -5):
-                sys.stdout.write(f'\r{warn} Resuming in {i:3d}s...  ')
+            _lock_end = time.time() + wait
+            while True:
+                _remaining = int(_lock_end - time.time())
+                if _remaining <= 0:
+                    break
+                sys.stdout.write(f'\r{warn} Resuming in {_remaining:3d}s...  ')
                 sys.stdout.flush()
-                time.sleep(5)
+                time.sleep(min(1, _remaining))
             print()
             self.connection_status.wps_locked = False
         elif ('WPS-FAIL' in line) and (self.connection_status.status != ''):
@@ -3410,50 +3422,76 @@ class Companion:
 
     def __credentialPrint(self, wps_pin=None, wpa_psk=None, essid=None, bssid=None,
                           output_file=None):
-        ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        ts      = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        _pin    = wps_pin  or 'N/A'
+        _psk    = wpa_psk  or 'N/A'
+        _essid  = essid    or 'N/A'
+        _bssid  = bssid    or ''
+
         print(f"\n{green}{'='*62}{reset}")
-        if bssid:
-            vendor = _get_vendor(bssid)
-            vstr = f' ({vendor})' if vendor else ''
-            print(f"{ok} {cyan}AP BSSID :{reset} {white}{bssid}{reset}{vstr}")
-        print(f"{ok} {cyan}AP SSID  :{reset} {white}{essid}{reset}")
-        print(f"{ok} {cyan}WPS PIN  :{reset} {white}{wps_pin}{reset}")
-        print(f"{ok} {cyan}WPA PSK  :{reset} {white}{wpa_psk}{reset}")
+        if _bssid:
+            vendor = _get_vendor(_bssid)
+            vstr   = f' ({vendor})' if vendor else ''
+            print(f"{ok} {cyan}AP BSSID :{reset} {white}{_bssid}{reset}{vstr}")
+        print(f"{ok} {cyan}AP SSID  :{reset} {white}{_essid}{reset}")
+        print(f"{ok} {cyan}WPS PIN  :{reset} {white}{_pin}{reset}")
+        print(f"{ok} {cyan}WPA PSK  :{reset} {white}{_psk}{reset}")
         print(f"{ok} {cyan}Time     :{reset} {white}{ts}{reset}")
         print(f"{green}{'='*62}{reset}\n")
 
-        save_entry(ssid=essid, pin=wps_pin, psk=wpa_psk)
+        # Always save to persistent crack store (store/FARHAN-Shot_crack_data.txt)
+        save_entry(ssid=_essid, pin=_pin, psk=_psk)
 
-        # Write to Wifi.txt in script directory
+        # Always write to Wifi.txt in script directory
+        _script_dir = os.path.dirname(os.path.realpath(__file__))
+        wifi_txt    = os.path.join(_script_dir, 'Wifi.txt')
         try:
-            wifi_txt = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'Wifi.txt')
             with open(wifi_txt, 'a', encoding='utf-8') as f:
                 f.write('=' * 52 + '\n')
-                if bssid:
-                    f.write(f' BSSID    : {bssid}\n')
-                f.write(f' SSID     : {essid}\n')
-                f.write(f' Password : {wpa_psk}\n')
-                f.write(f' WPS PIN  : {wps_pin}\n')
+                if _bssid:
+                    f.write(f' BSSID    : {_bssid}\n')
+                f.write(f' SSID     : {_essid}\n')
+                f.write(f' Password : {_psk}\n')
+                f.write(f' WPS PIN  : {_pin}\n')
                 f.write(f' Captured : {ts}\n')
-                f.write('=' * 52 + '\n')
-            print(f"{ok} Saved to: {wifi_txt}")
-        except Exception:
-            pass
+                f.write('=' * 52 + '\n\n')
+            print(f"{ok} Credentials saved: {wifi_txt}")
+        except PermissionError:
+            # Fallback: try home directory
+            _fallback = os.path.join(str(pathlib.Path.home()), 'Wifi.txt')
+            try:
+                with open(_fallback, 'a', encoding='utf-8') as f:
+                    f.write('=' * 52 + '\n')
+                    if _bssid:
+                        f.write(f' BSSID    : {_bssid}\n')
+                    f.write(f' SSID     : {_essid}\n')
+                    f.write(f' Password : {_psk}\n')
+                    f.write(f' WPS PIN  : {_pin}\n')
+                    f.write(f' Captured : {ts}\n')
+                    f.write('=' * 52 + '\n\n')
+                print(f"{ok} Credentials saved (fallback): {_fallback}")
+                print(f"{warn} Note: script dir not writable -- saved to home dir instead")
+            except Exception as fe:
+                print(f"{warn} Could not write Wifi.txt to script dir or home: {fe}")
+        except Exception as e:
+            print(f"{warn} Wifi.txt write error: {e}")
 
-        # Optional JSON export
+        # Optional JSON export (-o / --output flag)
         if output_file:
             try:
-                records = []
+                records: list = []
                 if os.path.isfile(output_file):
                     with open(output_file, 'r', encoding='utf-8') as jf:
                         try:
                             records = json.load(jf)
                         except json.JSONDecodeError:
                             records = []
+                if not isinstance(records, list):
+                    records = []
                 records.append({
-                    'bssid': bssid, 'essid': essid,
-                    'wps_pin': wps_pin, 'wpa_psk': wpa_psk,
-                    'timestamp': ts
+                    'bssid': _bssid, 'essid': _essid,
+                    'wps_pin': _pin, 'wpa_psk': _psk,
+                    'timestamp': ts,
                 })
                 with open(output_file, 'w', encoding='utf-8') as jf:
                     json.dump(records, jf, indent=2, ensure_ascii=False)
@@ -3463,19 +3501,30 @@ class Companion:
 
     def __saveResult(self, bssid, essid, wps_pin, wpa_psk):
         os.makedirs(self.reports_dir, exist_ok=True)
-        filename  = self.reports_dir + 'stored'
+        filename  = os.path.join(self.reports_dir, 'stored')
         dateStr   = datetime.now().strftime("%d.%m.%Y %H:%M")
         vendor    = _get_vendor(bssid) if bssid else ''
-        with open(filename + '.txt', 'a', encoding='utf-8') as file:
-            file.write('{}\nBSSID: {}{}\nESSID: {}\nWPS PIN: {}\nWPA PSK: {}\n\n'.format(
-                dateStr, bssid, f' ({vendor})' if vendor else '', essid, wps_pin, wpa_psk))
-        writeTableHeader = not os.path.isfile(filename + '.csv')
-        with open(filename + '.csv', 'a', newline='', encoding='utf-8') as file:
-            csvWriter = csv.writer(file, delimiter=';', quoting=csv.QUOTE_ALL)
-            if writeTableHeader:
-                csvWriter.writerow(['Date', 'BSSID', 'Vendor', 'ESSID', 'WPS PIN', 'WPA PSK'])
-            csvWriter.writerow([dateStr, bssid, vendor, essid, wps_pin, wpa_psk])
-        print(f'{info} Credentials saved: {filename}.txt, {filename}.csv')
+        _bssid    = bssid   or 'N/A'
+        _essid    = essid   or 'N/A'
+        _pin      = wps_pin or 'N/A'
+        _psk      = wpa_psk or 'N/A'
+        try:
+            with open(filename + '.txt', 'a', encoding='utf-8') as file:
+                file.write('{}\nBSSID: {}{}\nESSID: {}\nWPS PIN: {}\nWPA PSK: {}\n\n'.format(
+                    dateStr, _bssid, f' ({vendor})' if vendor else '',
+                    _essid, _pin, _psk))
+        except Exception as e:
+            print(f'{warn} Could not write stored.txt: {e}')
+        try:
+            writeTableHeader = not os.path.isfile(filename + '.csv')
+            with open(filename + '.csv', 'a', newline='', encoding='utf-8') as file:
+                csvWriter = csv.writer(file, delimiter=';', quoting=csv.QUOTE_ALL)
+                if writeTableHeader:
+                    csvWriter.writerow(['Date', 'BSSID', 'Vendor', 'ESSID', 'WPS PIN', 'WPA PSK'])
+                csvWriter.writerow([dateStr, _bssid, vendor, _essid, _pin, _psk])
+        except Exception as e:
+            print(f'{warn} Could not write stored.csv: {e}')
+        print(f'{info} Records saved: {filename}.txt  |  {filename}.csv')
 
     def __savePin(self, bssid, pin):
         filename = self.pixiewps_dir + '{}.run'.format(bssid.replace(':', '').upper())
@@ -3926,11 +3975,15 @@ class Companion:
             if not self.ignore_locks:
                 wait = self.lock_delay
                 print(f'{warn} WPS locked by AP -- backing off for {wait}s '
-                      f'(use -L to ignore locks)')
-                for i in range(wait, 0, -5):
-                    sys.stdout.write(f'\r{warn} Resuming in {i:3d}s...  ')
+                      f'(use -L to ignore locks or --lock-delay to adjust)')
+                _lock_end = time.time() + wait
+                while True:
+                    _remaining = int(_lock_end - time.time())
+                    if _remaining <= 0:
+                        break
+                    sys.stdout.write(f'\r{warn} Resuming in {_remaining:3d}s...  ')
                     sys.stdout.flush()
-                    time.sleep(min(5, i))
+                    time.sleep(min(1, _remaining))
                 print()
                 self.attack_stats['lock_detected'] = False
             else:
@@ -4629,7 +4682,11 @@ class SessionManager:
 class ReportGenerator:
     """Generate results reports in TXT, CSV, and JSON formats."""
 
-    def __init__(self, output_dir='reports'):
+    def __init__(self, output_dir=None):
+        if output_dir is None:
+            output_dir = os.path.join(
+                os.path.dirname(os.path.realpath(__file__)), 'reports'
+            )
         self.output_dir = output_dir
         os.makedirs(output_dir, exist_ok=True)
 
@@ -5069,7 +5126,7 @@ class SessionResumeManager:
 class AdvancedReportGenerator(ReportGenerator):
     """Enhanced report generator with HTML support and multiple formats."""
 
-    def __init__(self, output_dir='reports'):
+    def __init__(self, output_dir=None):
         super().__init__(output_dir)
 
     def save_all_formats(self, results, base_name=None):
@@ -5199,7 +5256,7 @@ def die(msg):
 
 def usage():
     return """
-FARHAN-Shot v3.0.0 -- Advanced WPS Penetration Testing Tool
+FARHAN-Shot v3.3.0 -- Advanced WPS Penetration Testing Tool
 Based on OneShot 0.0.2 (c) 2017 rofl0r | Enhanced by Gtajisan
 
 %(prog)s <arguments>
@@ -5250,6 +5307,8 @@ Advanced:
     --recurring-delay=<n:s>  : Extra delay every <n> attempts for <s> seconds
     --fail-wait=<s>          : Extra sleep after 10 consecutive failures [0]
     -T, --m57-timeout=<f>    : WPS M5/M7 response timeout in seconds [0.40]
+    --lock-delay=<s>         : Seconds to wait when AP signals WPS lockout [60]
+    --nack-threshold=<n>     : Consecutive NACKs before printing a warning [3]
     -s, --session=<file>     : Session file for saving/restoring attack progress
     --html-report            : Generate an HTML report on success
     --csv-output=<file>      : Write cracked credentials to a CSV file
@@ -5261,6 +5320,12 @@ Advanced:
     --bypass-rate-limit      : Enable rate-limit bypass strategies (progressive delay)
     --wordlist=<file>        : Run dictionary attack from a wordlist file
 
+Output files (written automatically on crack success):
+    Wifi.txt                 : Credentials in script directory (fallback: ~/Wifi.txt)
+    store/FARHAN-Shot_crack_data.txt : Persistent crack archive (always appended)
+    reports/stored.txt       : Full record of cracked APs (when -w/--write used)
+    reports/stored.csv       : Same data in CSV format (when -w/--write used)
+
 Example:
     %(prog)s -i wlan0 -K                                  # Pixie Dust on all APs
     %(prog)s -i wlan0 -b AA:BB:CC:DD:EE:FF -K            # Pixie Dust on specific AP
@@ -5270,6 +5335,7 @@ Example:
     %(prog)s -i wlan0 --scan-only --prefer-close          # Sort by signal strength
     %(prog)s -i wlan0 -B -M -L --session /tmp/atk.json   # Bruteforce with MAC change & session
     %(prog)s -i wlan0 -B --wordlist /opt/wps-pins.txt    # Dictionary attack
+    %(prog)s -i wlan0 -K --lock-delay 120                # Back off 2 min on lockout
 """
 
 
@@ -5350,6 +5416,10 @@ if __name__ == '__main__':
                         help='Extra sleep (s) after 10+ consecutive failures')
     parser.add_argument('-T', '--m57-timeout',      type=float, default=0.40, metavar='<f>',
                         help='WPS M5/M7 message timeout in seconds [0.40]')
+    parser.add_argument('--lock-delay',             type=int, default=60, metavar='<s>',
+                        help='Seconds to back off when AP signals WPS lockout [60]')
+    parser.add_argument('--nack-threshold',         type=int, default=3, metavar='<n>',
+                        help='Consecutive NACKs before logging a warning [3]')
     parser.add_argument('-s', '--session',          type=str, default=None, metavar='<file>',
                         help='Session file path for saving/resuming attack progress')
     parser.add_argument('--html-report',            action='store_true',
@@ -5438,6 +5508,8 @@ if __name__ == '__main__':
     _advanced_options = {
         'delay':            args.delay or 0,
         'timeout':          args.timeout,
+        'lock_delay':       getattr(args, 'lock_delay', 60),
+        'nack_threshold':   getattr(args, 'nack_threshold', 3),
         'm57_timeout':      getattr(args, 'm57_timeout', 0.40),
         'fail_wait':        getattr(args, 'fail_wait', 0),
         'max_attempts':     getattr(args, 'max_attempts', 0),
@@ -5469,7 +5541,7 @@ if __name__ == '__main__':
             pass
         scanner = WiFiScanner(args.interface, vuln_list,
                               channel_filter=getattr(args, 'channel', None),
-                              min_rssi=getattr(args, 'min_rssi', -85),
+                              min_rssi=getattr(args, 'min_rssi', -90),
                               prefer_close=getattr(args, 'prefer_close', False))
         os.system('clear')
         print(_load_banner())
@@ -5504,7 +5576,7 @@ if __name__ == '__main__':
                         pass
                     scanner = WiFiScanner(args.interface, vuln_list,
                                           channel_filter=getattr(args, 'channel', None),
-                                          min_rssi=getattr(args, 'min_rssi', -85),
+                                          min_rssi=getattr(args, 'min_rssi', -90),
                                           prefer_close=getattr(args, 'prefer_close', False))
                     if not args.loop:
                         print(f'{info} No BSSID specified -- scanning for WPS networks...')
