@@ -234,8 +234,11 @@ def _fs_apply_mask(s: str, mode) -> str:
 def _firesoft_print_system_info():
     """Print the FireSoft-style OS info line shown once at startup."""
     os_str = _check_system_os()
-    print(f"{cyan}[FS]{reset} System    : {white}{os_str}{reset}")
-    print(f"{cyan}[FS]{reset} OS Target : {white}{FS_OS_TARGET}{reset}  |  "
+    _c  = cyan  if _USE_COLOR else ''
+    _w  = white if _USE_COLOR else ''
+    _r  = reset if _USE_COLOR else ''
+    print(f"{_c}[FS]{_r} System    : {_w}{os_str}{_r}")
+    print(f"{_c}[FS]{_r} OS Target : {_w}{FS_OS_TARGET}{_r}  |  "
           f"HidePin={FS_HIDE_PIN}  HidePSK={FS_HIDE_PASSWORD}  HideMAC={FS_HIDE_MAC}")
 
 
@@ -312,13 +315,20 @@ class FireSoftLogger:
             return False
 
     def search_previous(self, bssid: str) -> Optional[str]:
-        """Return an existing .OSP_Complete filename for this BSSID, or None."""
+        """Return an existing .OSP_Complete filename for this BSSID, or None.
+
+        Accepts both raw (AA:BB:CC:DD:EE:FF) and pre-normalised (uppercase)
+        BSSIDs; returns the first matching filename found in the log directory.
+        """
         if not os.path.exists(self.log_dir):
             return None
-        formatted = bssid.replace(':', '-')
+        # Normalise: uppercase, colon-separated → dash-separated for filename matching
+        formatted = bssid.strip().upper().replace(':', '-')
+        if not formatted:
+            return None
         try:
             for fname in os.listdir(self.log_dir):
-                if formatted in fname:
+                if formatted in fname.upper():
                     return fname
         except OSError:
             pass
@@ -326,8 +336,10 @@ class FireSoftLogger:
 
     def _ask_location(self) -> str:
         """Prompt user for a location label (non-blocking, empty is fine)."""
+        _c = cyan  if _USE_COLOR else ''
+        _r = reset if _USE_COLOR else ''
         try:
-            loc = input(f"{cyan}[FS]{reset} Enter crack location (optional, press Enter to skip): ").strip()
+            loc = input(f"{_c}[FS]{_r} Enter crack location (optional, press Enter to skip): ").strip()
             return loc
         except (EOFError, KeyboardInterrupt):
             return ""
@@ -338,6 +350,13 @@ class FireSoftLogger:
 
         Returns the path to the written file, or None on failure.
         """
+        # Guard: skip if BSSID is empty or placeholder — would corrupt filename
+        # and cause search_previous to match everything in the log directory.
+        _bssid_clean = (bssid or '').strip().upper()
+        if not _bssid_clean or _bssid_clean in ('N/A', 'UNKNOWN', '00:00:00:00:00:00'):
+            sys.stderr.write('[FS] log_credential: no valid BSSID — skipping .OSP_Complete write\n')
+            return None
+
         if not self._ensure_dir():
             return None
 
@@ -345,24 +364,26 @@ class FireSoftLogger:
         now       = _dt.now()
         dt_str    = now.strftime("%Y-%m-%d %I:%M:%S %p")
         dt_file   = now.strftime("%Y-%m-%d_%H-%M-%S")
-        bssid_fmt = bssid.replace(':', '-')
+        bssid_fmt = _bssid_clean.replace(':', '-')
 
-        prev = self.search_previous(bssid)
+        _c = cyan  if _USE_COLOR else ''
+        _w = white if _USE_COLOR else ''
+        _r = reset if _USE_COLOR else ''
+
+        prev = self.search_previous(_bssid_clean)
         if prev:
-            print(f"\n{cyan}[FS]{reset} Previously cracked record found: {white}{prev}{reset}")
-            print(f"{cyan}[FS]{reset} Save a new log for this AP?  [y/N]: ", end='', flush=True)
+            print(f"\n{_c}[FS]{_r} Previously cracked record found: {_w}{prev}{_r}")
+            print(f"{_c}[FS]{_r} Save a new log for this AP?  [y/N]: ", end='', flush=True)
             try:
                 answer = input().strip().lower()
             except (EOFError, KeyboardInterrupt):
                 answer = 'n'
             if answer not in ('y', 'yes'):
-                print(f"{cyan}[FS]{reset} Skipping repeat log save.")
+                print(f"{_c}[FS]{_r} Skipping repeat log save.")
                 return None
-            file_type   = "Update_new_wn"
             status_line = "Status: Repeat hack (previously cracked)"
             file_name   = f"{bssid_fmt}=UP={dt_file}.OSP_Complete"
         else:
-            file_type   = "Save_new_wn"
             status_line = "Status: First time cracked"
             file_name   = f"{bssid_fmt}={dt_file}.OSP_Complete"
 
@@ -373,7 +394,7 @@ class FireSoftLogger:
             f"WPS PIN: {wps_pin or 'N/A'}",
             f"WPA PSK (Password): {wpa_psk or 'N/A'}",
             f"AP SSID (WiFi Name): {ssid or 'N/A'}",
-            f"AP BSSID (WiFi MAC): {bssid or 'N/A'}",
+            f"AP BSSID (WiFi MAC): {_bssid_clean}",
             f"Date/Time: {dt_str}",
             f"Location: {location or '(not specified)'}",
         ]
@@ -383,7 +404,7 @@ class FireSoftLogger:
             with open(file_path, 'w', encoding='utf-8') as f:
                 for line in content_lines:
                     f.write(line + '\n')
-            print(f"{cyan}[FS]{reset} Crack log saved: {white}{file_path}{reset}")
+            print(f"{_c}[FS]{_r} Crack log saved: {_w}{file_path}{_r}")
             return file_path
         except OSError as e:
             sys.stderr.write(f'[FS] Failed to write log file {file_path}: {e}\n')
@@ -391,17 +412,21 @@ class FireSoftLogger:
 
     def print_masked_credentials(self, wps_pin: str, wpa_psk: str, essid: str, bssid: str):
         """Print credentials with FireSoft-style masking (FS_HIDE_* settings)."""
-        pin_display  = _fs_apply_mask(wps_pin  or 'N/A', FS_HIDE_PIN)
-        psk_display  = _fs_apply_mask(wpa_psk  or 'N/A', FS_HIDE_PASSWORD)
-        mac_display  = _fs_apply_mask(bssid    or 'N/A', FS_HIDE_MAC)
+        pin_display   = _fs_apply_mask(wps_pin or 'N/A', FS_HIDE_PIN)
+        psk_display   = _fs_apply_mask(wpa_psk or 'N/A', FS_HIDE_PASSWORD)
+        mac_display   = _fs_apply_mask(bssid   or 'N/A', FS_HIDE_MAC)
         essid_display = essid or 'N/A'
 
-        print(f"\n{cyan}[FS]{reset} ─── FireSoft Credential View ───────────────────")
-        print(f"{cyan}[FS]{reset} WPS PIN  : {green}{pin_display}{reset}")
-        print(f"{cyan}[FS]{reset} WPA PSK  : {green}{psk_display}{reset}")
-        print(f"{cyan}[FS]{reset} SSID     : {green}{essid_display}{reset}")
-        print(f"{cyan}[FS]{reset} BSSID    : {green}{mac_display}{reset}")
-        print(f"{cyan}[FS]{reset} ──────────────────────────────────────────────────\n")
+        _c = cyan  if _USE_COLOR else ''
+        _g = green if _USE_COLOR else ''
+        _r = reset if _USE_COLOR else ''
+        sep = '-' * 50
+        print(f"\n{_c}[FS]{_r} {sep}")
+        print(f"{_c}[FS]{_r} WPS PIN  : {_g}{pin_display}{_r}")
+        print(f"{_c}[FS]{_r} WPA PSK  : {_g}{psk_display}{_r}")
+        print(f"{_c}[FS]{_r} SSID     : {_g}{essid_display}{_r}")
+        print(f"{_c}[FS]{_r} BSSID    : {_g}{mac_display}{_r}")
+        print(f"{_c}[FS]{_r} {sep}\n")
 
 
 # -- OUI vendor lookup table -----------------------------------------------------
@@ -963,7 +988,14 @@ def _check_nm_running() -> bool:
 
 
 def _detect_interface() -> Optional[str]:
-    """Try to auto-detect a suitable wireless interface."""
+    """Try to auto-detect a suitable wireless interface.
+
+    Tries three methods in order:
+      1. iw dev        — works on all Linux/Termux/NetHunter systems with iw
+      2. /sys/class/net — works on Android/Termux even without iw
+      3. TermuxCompat   — dedicated Android/Termux wireless interface scan
+    """
+    # 1. iw dev
     try:
         r = subprocess.run(['iw', 'dev'], stdout=subprocess.PIPE,
                            stderr=subprocess.DEVNULL, encoding='utf-8', timeout=5)
@@ -975,13 +1007,23 @@ def _detect_interface() -> Optional[str]:
                     return iface
     except Exception:
         pass
-    # Fallback: scan /sys/class/net
+
+    # 2. /sys/class/net — common wireless interface name prefixes
     try:
-        for iface in os.listdir('/sys/class/net'):
+        for iface in sorted(os.listdir('/sys/class/net')):
             if iface.startswith(('wlan', 'wlp', 'wlx', 'ath', 'ra')):
                 return iface
     except Exception:
         pass
+
+    # 3. TermuxCompat helper (covers edge cases on rooted Android / chroot)
+    try:
+        ifaces = TermuxCompat.get_wireless_interfaces()
+        if ifaces:
+            return ifaces[0]
+    except Exception:
+        pass
+
     return None
 
 
@@ -5442,11 +5484,18 @@ class TermuxCompat:
 
     @staticmethod
     def is_termux() -> bool:
-        """Return True if we are running inside a Termux environment."""
+        """Return True if we are running inside a Termux environment.
+
+        Checks multiple indicators because /data/data/com.termux may not be
+        visible when running inside a root shell or chroot environment.
+        """
         return (
-            os.path.isdir('/data/data/com.termux') or
             os.environ.get('TERMUX_VERSION') is not None or
-            os.environ.get('PREFIX', '').startswith('/data/data/com.termux')
+            os.environ.get('PREFIX', '').startswith('/data/data/com.termux') or
+            os.path.isdir('/data/data/com.termux/files/usr') or
+            os.path.isdir('/data/data/com.termux') or
+            'com.termux' in os.environ.get('HOME', '') or
+            os.path.isfile('/data/data/com.termux/files/usr/bin/python3')
         )
 
     @staticmethod
@@ -5471,11 +5520,18 @@ class TermuxCompat:
                 missing_opt.append(tool)
 
         if verbose:
-            print(f"\n{cyan}[FS]{reset} ── Termux Dependency Check ─────────────────────")
+            _c  = cyan  if _USE_COLOR else ''
+            _g  = green if _USE_COLOR else ''
+            _rd = red   if _USE_COLOR else ''
+            _r  = reset if _USE_COLOR else ''
+            sep = '-' * 50
+            print(f"\n{_c}[FS]{_r} {sep}")
+            print(f"{_c}[FS]{_r} Termux Dependency Check")
+            print(f"{_c}[FS]{_r} {sep}")
             for tool in TermuxCompat.REQUIRED_TOOLS:
-                found = shutil.which(tool) is not None
-                status = f"{green}OK{reset}" if found else f"{red}MISSING{reset}"
-                print(f"  {status}  {tool}")
+                found  = shutil.which(tool) is not None
+                status = f"{_g}OK{_r}" if found else f"{_rd}MISSING{_r}"
+                print(f"  [{status}]  {tool}")
             if missing_req:
                 print(f"\n{warn} Missing required tools.  Install with:")
                 for t in missing_req:
@@ -5485,8 +5541,8 @@ class TermuxCompat:
                 print(f"\n{info} Optional tools not found (some features disabled):")
                 for t in missing_opt:
                     pkg = TermuxCompat.PKG_MAP.get(t, t)
-                    print(f"    {t:<15} → pkg install {pkg}")
-            print(f"{cyan}[FS]{reset} ──────────────────────────────────────────────────\n")
+                    print(f"    {t:<15}  ->  pkg install {pkg}")
+            print(f"{_c}[FS]{_r} {sep}\n")
 
         return {
             'missing_required': missing_req,
@@ -5570,16 +5626,26 @@ class TermuxCompat:
     @staticmethod
     def print_termux_info():
         """Print Termux / device environment summary."""
-        print(f"\n{cyan}[FS]{reset} ── Termux / Android Environment ──────────────────")
-        print(f"  Termux   : {green if TermuxCompat.is_termux()    else red}"
-              f"{'Yes' if TermuxCompat.is_termux()    else 'No'}{reset}")
-        print(f"  NetHunter: {green if TermuxCompat.is_nethunter() else red}"
-              f"{'Yes' if TermuxCompat.is_nethunter() else 'No'}{reset}")
-        ifaces = TermuxCompat.get_wireless_interfaces()
-        print(f"  Wi-Fi IF : {', '.join(ifaces) if ifaces else '(none detected)'}")
-        os_str = _check_system_os()
-        print(f"  System   : {os_str}")
-        print(f"{cyan}[FS]{reset} ──────────────────────────────────────────────────\n")
+        _c  = cyan  if _USE_COLOR else ''
+        _g  = green if _USE_COLOR else ''
+        _rd = red   if _USE_COLOR else ''
+        _r  = reset if _USE_COLOR else ''
+        sep = '-' * 50
+        is_tx = TermuxCompat.is_termux()
+        is_nh = TermuxCompat.is_nethunter()
+        tx_col  = _g  if is_tx else _rd
+        nh_col  = _g  if is_nh else _rd
+        ifaces  = TermuxCompat.get_wireless_interfaces()
+        os_str  = _check_system_os()
+        print(f"\n{_c}[FS]{_r} {sep}")
+        print(f"{_c}[FS]{_r} Termux / Android Environment")
+        print(f"{_c}[FS]{_r} {sep}")
+        print(f"  Termux    : {tx_col}{'Yes' if is_tx else 'No'}{_r}")
+        print(f"  NetHunter : {nh_col}{'Yes' if is_nh else 'No'}{_r}")
+        print(f"  Wi-Fi IF  : {', '.join(ifaces) if ifaces else '(none detected)'}")
+        print(f"  System    : {os_str}")
+        print(f"  OS Target : {FS_OS_TARGET}")
+        print(f"{_c}[FS]{_r} {sep}\n")
 
 
 class AdvancedPINAlgorithms:
@@ -5888,11 +5954,6 @@ if __name__ == '__main__':
     elif os.path.isfile('/etc/kali_version') or 'kali' in _check_system_os().lower():
         FS_OS_TARGET = "Kali"
     # else: keep default "Linux"
-
-    # Termux OS-target → use /sdcard/OneShotPin_Log
-    if FS_OS_TARGET == "Termux":
-        # Update FireSoftLogger default dir at runtime
-        _FS_TERMUX_LOG = '/sdcard/OneShotPin_Log'
 
     # PIN masking: --hide-pin beats --half-pin
     if getattr(args, 'hide_pin', False):
