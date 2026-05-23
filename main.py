@@ -39,6 +39,37 @@ import threading
 import queue
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+# -- FireSoft / OneShot compatibility: optional colorama + platform + distro ---
+try:
+    import colorama as _colorama_mod
+    from colorama import Fore as _Fore, Style as _Style
+    _colorama_mod.init(autoreset=True)
+    _COLORAMA_OK = True
+except ImportError:
+    _COLORAMA_OK = False
+
+try:
+    import platform as _platform_mod
+    _PLATFORM_OK = True
+except ImportError:
+    _PLATFORM_OK = False
+
+try:
+    import distro as _distro_mod
+    _DISTRO_OK = True
+except ImportError:
+    _DISTRO_OK = False
+
+# -- FireSoft settings (OneShot-compatible PIN / PSK / MAC masking) -------------
+# OS target controls which directory .OSP_Complete log files are saved to.
+# Options: "NetHunter", "Kali", "Linux" (default)
+FS_OS_TARGET     = "Linux"
+# Mask credentials in terminal output.
+# Values: False (show full), "Half" (half stars), True (fully hidden)
+FS_HIDE_PIN      = False
+FS_HIDE_PASSWORD = False
+FS_HIDE_MAC      = False
+
 __version__ = '3.3.0'
 
 # -- ANSI color definitions ------------------------------------------------------
@@ -155,6 +186,59 @@ USER_HOME = os.path.expanduser('~')
 p_status = f'{green}[{white}P{green}]{reset}'
 
 
+# -- FireSoft: OS detection & masking helpers -----------------------------------
+def _check_system_os() -> str:
+    """Return a human-readable OS / distro string (from platform + distro)."""
+    try:
+        if _PLATFORM_OK:
+            system = _platform_mod.system()
+            if system == "Linux":
+                if _DISTRO_OK:
+                    return f"{_distro_mod.name()} {_distro_mod.version()}"
+                return _platform_mod.platform()
+            return f"{system} {_platform_mod.release()}"
+    except Exception:
+        pass
+    return "Unknown OS"
+
+
+def _fs_mask_full(s: str) -> str:
+    """Replace every character with '*'."""
+    return '*' * len(s) if s else s
+
+
+def _fs_mask_half(s: str) -> str:
+    """Replace the first half of the string with '*'."""
+    if not s:
+        return s
+    half = len(s) // 2
+    return '*' * half + s[half:]
+
+
+def _fs_apply_mask(s: str, mode) -> str:
+    """Apply the configured mask mode to a credential string.
+
+    mode: False / None  → show full value
+    mode: "Half"/"half" → hide first half
+    mode: True / "True" → hide all
+    """
+    if not s:
+        return s
+    if mode in (True, 'true', 'True'):
+        return _fs_mask_full(s)
+    if mode in ('Half', 'half'):
+        return _fs_mask_half(s)
+    return s
+
+
+def _firesoft_print_system_info():
+    """Print the FireSoft-style OS info line shown once at startup."""
+    os_str = _check_system_os()
+    print(f"{cyan}[FS]{reset} System    : {white}{os_str}{reset}")
+    print(f"{cyan}[FS]{reset} OS Target : {white}{FS_OS_TARGET}{reset}  |  "
+          f"HidePin={FS_HIDE_PIN}  HidePSK={FS_HIDE_PASSWORD}  HideMAC={FS_HIDE_MAC}")
+
+
 # -- Credential storage ----------------------------------------------------------
 def save_entry(ssid, pin, psk, file_path=None):
     """Append cracked credentials to the persistent crack-data store file.
@@ -188,6 +272,136 @@ def save_entry(ssid, pin, psk, file_path=None):
         sys.stderr.write(f'[!] save_entry: OS error writing to {file_path}: {e}\n')
     except Exception as e:
         sys.stderr.write(f'[!] save_entry: unexpected error: {e}\n')
+
+
+# -- FireSoft Logger: OS-specific .OSP_Complete files & repeat-hack detection --
+class FireSoftLogger:
+    """Save cracked credentials to OS-specific directories in .OSP_Complete format.
+
+    Inspired by FireTIA's OneShotPin fork. Supports:
+    - NetHunter: /sdcard/nh_files/OneShotPin_Log/
+    - Kali:      /home/kali/OneShotPin_Log/
+    - Linux:     ~/OneShotPin_Log/  (default / fallback)
+
+    Filenames embed the BSSID so repeat attacks on the same AP are detected.
+    Each file records whether this is the first crack or a repeat, plus an
+    optional user-supplied location label.
+    """
+
+    def __init__(self, os_target: str = None):
+        target = os_target or FS_OS_TARGET
+        if target == "NetHunter":
+            self.log_dir = "/sdcard/nh_files/OneShotPin_Log"
+        elif target == "Kali":
+            self.log_dir = "/home/kali/OneShotPin_Log"
+        elif target == "Termux":
+            # Use /sdcard when accessible, else fall back to Termux home
+            if os.path.isdir('/sdcard') and os.access('/sdcard', os.W_OK):
+                self.log_dir = "/sdcard/OneShotPin_Log"
+            else:
+                self.log_dir = os.path.join(os.path.expanduser("~"), "OneShotPin_Log")
+        else:
+            self.log_dir = os.path.join(os.path.expanduser("~"), "OneShotPin_Log")
+
+    def _ensure_dir(self) -> bool:
+        try:
+            os.makedirs(self.log_dir, exist_ok=True)
+            return True
+        except OSError as e:
+            sys.stderr.write(f'[FS] Cannot create log dir {self.log_dir}: {e}\n')
+            return False
+
+    def search_previous(self, bssid: str) -> Optional[str]:
+        """Return an existing .OSP_Complete filename for this BSSID, or None."""
+        if not os.path.exists(self.log_dir):
+            return None
+        formatted = bssid.replace(':', '-')
+        try:
+            for fname in os.listdir(self.log_dir):
+                if formatted in fname:
+                    return fname
+        except OSError:
+            pass
+        return None
+
+    def _ask_location(self) -> str:
+        """Prompt user for a location label (non-blocking, empty is fine)."""
+        try:
+            loc = input(f"{cyan}[FS]{reset} Enter crack location (optional, press Enter to skip): ").strip()
+            return loc
+        except (EOFError, KeyboardInterrupt):
+            return ""
+
+    def log_credential(self, ssid: str, bssid: str, wps_pin: str, wpa_psk: str,
+                       ask_location: bool = True) -> Optional[str]:
+        """Write a .OSP_Complete log file for the cracked AP.
+
+        Returns the path to the written file, or None on failure.
+        """
+        if not self._ensure_dir():
+            return None
+
+        from datetime import datetime as _dt
+        now       = _dt.now()
+        dt_str    = now.strftime("%Y-%m-%d %I:%M:%S %p")
+        dt_file   = now.strftime("%Y-%m-%d_%H-%M-%S")
+        bssid_fmt = bssid.replace(':', '-')
+
+        prev = self.search_previous(bssid)
+        if prev:
+            print(f"\n{cyan}[FS]{reset} Previously cracked record found: {white}{prev}{reset}")
+            print(f"{cyan}[FS]{reset} Save a new log for this AP?  [y/N]: ", end='', flush=True)
+            try:
+                answer = input().strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                answer = 'n'
+            if answer not in ('y', 'yes'):
+                print(f"{cyan}[FS]{reset} Skipping repeat log save.")
+                return None
+            file_type   = "Update_new_wn"
+            status_line = "Status: Repeat hack (previously cracked)"
+            file_name   = f"{bssid_fmt}=UP={dt_file}.OSP_Complete"
+        else:
+            file_type   = "Save_new_wn"
+            status_line = "Status: First time cracked"
+            file_name   = f"{bssid_fmt}={dt_file}.OSP_Complete"
+
+        location = self._ask_location() if ask_location else ""
+
+        content_lines = [
+            status_line,
+            f"WPS PIN: {wps_pin or 'N/A'}",
+            f"WPA PSK (Password): {wpa_psk or 'N/A'}",
+            f"AP SSID (WiFi Name): {ssid or 'N/A'}",
+            f"AP BSSID (WiFi MAC): {bssid or 'N/A'}",
+            f"Date/Time: {dt_str}",
+            f"Location: {location or '(not specified)'}",
+        ]
+
+        file_path = os.path.join(self.log_dir, file_name)
+        try:
+            with open(file_path, 'w', encoding='utf-8') as f:
+                for line in content_lines:
+                    f.write(line + '\n')
+            print(f"{cyan}[FS]{reset} Crack log saved: {white}{file_path}{reset}")
+            return file_path
+        except OSError as e:
+            sys.stderr.write(f'[FS] Failed to write log file {file_path}: {e}\n')
+            return None
+
+    def print_masked_credentials(self, wps_pin: str, wpa_psk: str, essid: str, bssid: str):
+        """Print credentials with FireSoft-style masking (FS_HIDE_* settings)."""
+        pin_display  = _fs_apply_mask(wps_pin  or 'N/A', FS_HIDE_PIN)
+        psk_display  = _fs_apply_mask(wpa_psk  or 'N/A', FS_HIDE_PASSWORD)
+        mac_display  = _fs_apply_mask(bssid    or 'N/A', FS_HIDE_MAC)
+        essid_display = essid or 'N/A'
+
+        print(f"\n{cyan}[FS]{reset} ─── FireSoft Credential View ───────────────────")
+        print(f"{cyan}[FS]{reset} WPS PIN  : {green}{pin_display}{reset}")
+        print(f"{cyan}[FS]{reset} WPA PSK  : {green}{psk_display}{reset}")
+        print(f"{cyan}[FS]{reset} SSID     : {green}{essid_display}{reset}")
+        print(f"{cyan}[FS]{reset} BSSID    : {green}{mac_display}{reset}")
+        print(f"{cyan}[FS]{reset} ──────────────────────────────────────────────────\n")
 
 
 # -- OUI vendor lookup table -----------------------------------------------------
@@ -3499,6 +3713,21 @@ class Companion:
             except Exception as e:
                 print(f"{warn} Could not write JSON export: {e}")
 
+        # -- FireSoft: masked credential view + OS-specific .OSP_Complete log ---
+        try:
+            _fs_logger = FireSoftLogger()
+            _fs_logger.print_masked_credentials(
+                wps_pin=wps_pin, wpa_psk=wpa_psk,
+                essid=essid, bssid=bssid or ''
+            )
+            _fs_logger.log_credential(
+                ssid=_essid, bssid=_bssid,
+                wps_pin=_pin, wpa_psk=_psk,
+                ask_location=True
+            )
+        except Exception as _fse:
+            sys.stderr.write(f'[FS] FireSoftLogger error (non-fatal): {_fse}\n')
+
     def __saveResult(self, bssid, essid, wps_pin, wpa_psk):
         os.makedirs(self.reports_dir, exist_ok=True)
         filename  = os.path.join(self.reports_dir, 'stored')
@@ -5189,6 +5418,170 @@ class PINAlgorithms:
         return list(dict.fromkeys(pins))
 
 
+class TermuxCompat:
+    """Termux / Android phone support utilities.
+
+    Provides dependency checking, storage setup, interface detection,
+    and monitor-mode helpers tuned for running FARHAN-Shot on a phone
+    via Termux (root required for most operations).
+    """
+
+    REQUIRED_TOOLS  = ['wpa_supplicant', 'iw', 'pixiewps', 'ip']
+    OPTIONAL_TOOLS  = ['aircrack-ng', 'macchanger', 'rfkill', 'nmcli', 'busybox']
+
+    # Packages that provide the required tools when installed via pkg/apt in Termux
+    PKG_MAP = {
+        'wpa_supplicant': 'wpa-supplicant',
+        'iw':             'iw',
+        'pixiewps':       'pixiewps',
+        'ip':             'iproute2',
+        'aircrack-ng':    'aircrack-ng',
+        'macchanger':     'macchanger',
+        'rfkill':         'rfkill',
+    }
+
+    @staticmethod
+    def is_termux() -> bool:
+        """Return True if we are running inside a Termux environment."""
+        return (
+            os.path.isdir('/data/data/com.termux') or
+            os.environ.get('TERMUX_VERSION') is not None or
+            os.environ.get('PREFIX', '').startswith('/data/data/com.termux')
+        )
+
+    @staticmethod
+    def is_nethunter() -> bool:
+        """Return True if running inside a Kali NetHunter / chroot environment."""
+        return os.path.isdir('/sdcard/nh_files') or os.path.isfile('/etc/nethunter_version')
+
+    @staticmethod
+    def check_dependencies(verbose: bool = True) -> dict:
+        """Check for required and optional tools.
+
+        Returns a dict with keys 'missing_required', 'missing_optional',
+        'all_required_ok' for callers to act on.
+        """
+        missing_req = []
+        missing_opt = []
+        for tool in TermuxCompat.REQUIRED_TOOLS:
+            if not shutil.which(tool):
+                missing_req.append(tool)
+        for tool in TermuxCompat.OPTIONAL_TOOLS:
+            if not shutil.which(tool):
+                missing_opt.append(tool)
+
+        if verbose:
+            print(f"\n{cyan}[FS]{reset} ── Termux Dependency Check ─────────────────────")
+            for tool in TermuxCompat.REQUIRED_TOOLS:
+                found = shutil.which(tool) is not None
+                status = f"{green}OK{reset}" if found else f"{red}MISSING{reset}"
+                print(f"  {status}  {tool}")
+            if missing_req:
+                print(f"\n{warn} Missing required tools.  Install with:")
+                for t in missing_req:
+                    pkg = TermuxCompat.PKG_MAP.get(t, t)
+                    print(f"      pkg install {pkg}   # or: apt install {pkg}")
+            if missing_opt:
+                print(f"\n{info} Optional tools not found (some features disabled):")
+                for t in missing_opt:
+                    pkg = TermuxCompat.PKG_MAP.get(t, t)
+                    print(f"    {t:<15} → pkg install {pkg}")
+            print(f"{cyan}[FS]{reset} ──────────────────────────────────────────────────\n")
+
+        return {
+            'missing_required': missing_req,
+            'missing_optional': missing_opt,
+            'all_required_ok':  len(missing_req) == 0,
+        }
+
+    @staticmethod
+    def setup_termux_storage():
+        """Prompt the user to run termux-setup-storage if /sdcard is not accessible."""
+        sdcard = '/sdcard'
+        if not os.path.isdir(sdcard) or not os.access(sdcard, os.W_OK):
+            print(f"\n{warn} /sdcard is not accessible.")
+            print(f"{info} Run the following command to grant storage permission, then restart:")
+            print(f"      termux-setup-storage")
+            print(f"{info} After that, re-run FARHAN-Shot.\n")
+            return False
+        return True
+
+    @staticmethod
+    def get_wireless_interfaces() -> List[str]:
+        """Return a list of wireless interface names visible to the system."""
+        ifaces = []
+        try:
+            r = subprocess.run(['iw', 'dev'], capture_output=True, text=True, timeout=5)
+            for line in r.stdout.splitlines():
+                line = line.strip()
+                if line.startswith('Interface '):
+                    ifaces.append(line.split()[1])
+        except Exception:
+            pass
+        if not ifaces:
+            try:
+                wireless_dir = '/sys/class/net'
+                for name in os.listdir(wireless_dir):
+                    if os.path.isdir(os.path.join(wireless_dir, name, 'wireless')):
+                        ifaces.append(name)
+            except Exception:
+                pass
+        return ifaces
+
+    @staticmethod
+    def enable_monitor_mode(interface: str) -> bool:
+        """Attempt to put a wireless interface into monitor mode.
+
+        Works on rooted Android / Termux with a suitable kernel driver.
+        Falls back gracefully — if monitor mode is not supported the tool
+        will still run in managed mode (required for WPS attacks anyway).
+        """
+        try:
+            subprocess.run(['ip', 'link', 'set', interface, 'down'],
+                           capture_output=True, check=False)
+            r = subprocess.run(['iw', 'dev', interface, 'set', 'type', 'monitor'],
+                               capture_output=True, text=True)
+            subprocess.run(['ip', 'link', 'set', interface, 'up'],
+                           capture_output=True, check=False)
+            if r.returncode == 0:
+                print(f"{ok} Monitor mode enabled on {interface}")
+                return True
+            print(f"{warn} Monitor mode not supported on {interface} "
+                  f"(driver limitation) -- managed mode will be used")
+            subprocess.run(['ip', 'link', 'set', interface, 'up'],
+                           capture_output=True, check=False)
+            return False
+        except Exception as e:
+            print(f"{warn} enable_monitor_mode: {e}")
+            return False
+
+    @staticmethod
+    def android_wifi_scan_results() -> str:
+        """Fetch Wi-Fi scan results via Android 'cmd wifi' as a fallback for iw."""
+        try:
+            r = subprocess.run(
+                ['cmd', 'wifi', 'list-scan-results'],
+                capture_output=True, text=True, timeout=10
+            )
+            return r.stdout
+        except Exception:
+            return ''
+
+    @staticmethod
+    def print_termux_info():
+        """Print Termux / device environment summary."""
+        print(f"\n{cyan}[FS]{reset} ── Termux / Android Environment ──────────────────")
+        print(f"  Termux   : {green if TermuxCompat.is_termux()    else red}"
+              f"{'Yes' if TermuxCompat.is_termux()    else 'No'}{reset}")
+        print(f"  NetHunter: {green if TermuxCompat.is_nethunter() else red}"
+              f"{'Yes' if TermuxCompat.is_nethunter() else 'No'}{reset}")
+        ifaces = TermuxCompat.get_wireless_interfaces()
+        print(f"  Wi-Fi IF : {', '.join(ifaces) if ifaces else '(none detected)'}")
+        os_str = _check_system_os()
+        print(f"  System   : {os_str}")
+        print(f"{cyan}[FS]{reset} ──────────────────────────────────────────────────\n")
+
+
 class AdvancedPINAlgorithms:
     """Advanced WPS PIN generation with multiple algorithm support."""
 
@@ -5440,6 +5833,34 @@ if __name__ == '__main__':
                         help='Enable progressive-delay rate-limit bypass strategies')
     parser.add_argument('--wordlist',               type=str, default=None, metavar='<file>',
                         help='Run a dictionary attack using PIN wordlist file')
+
+    # -- FireSoft / OneShot credential-masking options --------------------------
+    fs_group = parser.add_argument_group(
+        'FireSoft / Phone (OneShot)',
+        'Credential masking, OS targeting, and Termux helpers'
+    )
+    fs_group.add_argument('--hide-pin',     action='store_true',
+                          help='Fully hide WPS PIN in terminal output (replaces with ***)')
+    fs_group.add_argument('--half-pin',     action='store_true',
+                          help='Show only second half of WPS PIN in terminal output')
+    fs_group.add_argument('--hide-psk',     action='store_true',
+                          help='Fully hide WPA PSK (password) in terminal output')
+    fs_group.add_argument('--half-psk',     action='store_true',
+                          help='Show only second half of WPA PSK in terminal output')
+    fs_group.add_argument('--hide-mac',     action='store_true',
+                          help='Fully hide AP BSSID (MAC address) in terminal output')
+    fs_group.add_argument('--half-mac',     action='store_true',
+                          help='Show only second half of AP MAC in terminal output')
+    fs_group.add_argument('--os-target',    type=str, default=None,
+                          metavar='<target>',
+                          help='Log directory target: NetHunter | Kali | Linux (default: auto-detect)')
+    fs_group.add_argument('--show-os',      action='store_true',
+                          help='Print OS / environment info and exit')
+    fs_group.add_argument('--termux',       action='store_true',
+                          help='Enable Termux/Android mode: print phone-specific environment info')
+    fs_group.add_argument('--termux-check', action='store_true',
+                          help='Check Termux dependencies and print install hints, then exit')
+
     # Smart / diagnostic modes
     parser.add_argument('--auto',                   action='store_true',
                         help='Fully automated pipeline: Pixie Dust → SSID hints → algo PINs → bruteforce')
@@ -5455,6 +5876,69 @@ if __name__ == '__main__':
         _USE_COLOR = False
         ok = '[+]'; err = '[-]'; ask = '[?]'
         info = '[i]'; warn = '[!]'; p_status = '[P]'
+
+    # -- Apply FireSoft / OneShot settings from CLI args -------------------------
+    # Auto-detect OS target when not explicitly set
+    if getattr(args, 'os_target', None):
+        FS_OS_TARGET = args.os_target
+    elif TermuxCompat.is_nethunter():
+        FS_OS_TARGET = "NetHunter"
+    elif TermuxCompat.is_termux():
+        FS_OS_TARGET = "Termux"
+    elif os.path.isfile('/etc/kali_version') or 'kali' in _check_system_os().lower():
+        FS_OS_TARGET = "Kali"
+    # else: keep default "Linux"
+
+    # Termux OS-target → use /sdcard/OneShotPin_Log
+    if FS_OS_TARGET == "Termux":
+        # Update FireSoftLogger default dir at runtime
+        _FS_TERMUX_LOG = '/sdcard/OneShotPin_Log'
+
+    # PIN masking: --hide-pin beats --half-pin
+    if getattr(args, 'hide_pin', False):
+        FS_HIDE_PIN = True
+    elif getattr(args, 'half_pin', False):
+        FS_HIDE_PIN = 'Half'
+
+    # PSK masking
+    if getattr(args, 'hide_psk', False):
+        FS_HIDE_PASSWORD = True
+    elif getattr(args, 'half_psk', False):
+        FS_HIDE_PASSWORD = 'Half'
+
+    # MAC masking
+    if getattr(args, 'hide_mac', False):
+        FS_HIDE_MAC = True
+    elif getattr(args, 'half_mac', False):
+        FS_HIDE_MAC = 'Half'
+
+    # --show-os: print environment info and exit
+    if getattr(args, 'show_os', False):
+        _firesoft_print_system_info()
+        TermuxCompat.print_termux_info()
+        sys.exit(0)
+
+    # --termux-check: full dependency check then exit
+    if getattr(args, 'termux_check', False):
+        TermuxCompat.print_termux_info()
+        TermuxCompat.check_dependencies(verbose=True)
+        TermuxCompat.setup_termux_storage()
+        sys.exit(0)
+
+    # --termux: print brief Termux info and continue (does not exit)
+    if getattr(args, 'termux', False):
+        TermuxCompat.print_termux_info()
+
+    # Always print FireSoft OS/masking status line at startup
+    _firesoft_print_system_info()
+
+    # On Termux: auto-run a quick (non-verbose) dependency check and warn
+    if TermuxCompat.is_termux():
+        _dep = TermuxCompat.check_dependencies(verbose=False)
+        if not _dep['all_required_ok']:
+            print(f"{warn} Termux: missing required tools: "
+                  f"{', '.join(_dep['missing_required'])}")
+            print(f"{info} Run:  python3 main.py --termux-check  for install hints\n")
 
     if sys.hexversion < 0x03060F0:
         die("Python 3.6 or above is required")
