@@ -3519,9 +3519,21 @@ class Companion:
         elif ': State: ' in line:
             if '-> SCANNING' in line:
                 self.connection_status.status = 'scanning'
-                # Only print when transitioning INTO scanning (not repeated noise)
-                if getattr(self.connection_status, '_last_printed', None) != 'scanning':
+                # Count how many scan cycles have happened this attempt.
+                # Print the first 2 cycles normally; after that collapse
+                # repeated scan/associate/associated noise into a single
+                # rolling "retrying..." counter so the phone screen does not
+                # fill up with dozens of identical lines.
+                _sc = getattr(self.connection_status, '_scan_cycles', 0) + 1
+                self.connection_status._scan_cycles = _sc
+                if _sc <= 2:
                     print(f'{info} Scanning...')
+                elif _sc == 3:
+                    sys.stdout.write(f'\r{info} Retrying connection (attempt 3)...  ')
+                    sys.stdout.flush()
+                else:
+                    sys.stdout.write(f'\r{info} Retrying connection (attempt {_sc})...  ')
+                    sys.stdout.flush()
                 self.connection_status._last_printed = 'scanning'
         elif 'WPS-AP-SETUP-LOCKED' in line:
             self.connection_status.wps_locked = True
@@ -3555,12 +3567,13 @@ class Companion:
                     ).encode('latin1').decode('utf-8', errors='replace')
                 except Exception:
                     self.connection_status.essid = ''
-            # Deduplicate: suppress repeated consecutive auth messages
-            if getattr(self.connection_status, '_last_printed', None) != 'authenticating':
+            _sc = getattr(self.connection_status, '_scan_cycles', 1)
+            if _sc <= 2 and getattr(self.connection_status, '_last_printed', None) != 'authenticating':
                 print(f'{info} Authenticating...')
             self.connection_status._last_printed = 'authenticating'
         elif 'Authentication response' in line:
-            if getattr(self.connection_status, '_last_printed', None) != 'authenticated':
+            _sc = getattr(self.connection_status, '_scan_cycles', 1)
+            if _sc <= 2 and getattr(self.connection_status, '_last_printed', None) != 'authenticated':
                 print(f'{ok} Authenticated')
             self.connection_status._last_printed = 'authenticated'
         elif 'Trying to associate with' in line:
@@ -3573,14 +3586,15 @@ class Companion:
                     ).encode('latin1').decode('utf-8', errors='replace')
                 except Exception:
                     self.connection_status.essid = ''
-            # Deduplicate: suppress repeated consecutive associate messages
-            if getattr(self.connection_status, '_last_printed', None) != 'associating':
+            _sc = getattr(self.connection_status, '_scan_cycles', 1)
+            if _sc <= 2 and getattr(self.connection_status, '_last_printed', None) != 'associating':
                 print(f'{info} Associating with AP...')
             self.connection_status._last_printed = 'associating'
         elif ('Associated with' in line) and (self.interface in line):
             bssid = line.split()[-1].upper()
             _assoc_key = f'associated_{bssid}'
-            if getattr(self.connection_status, '_last_printed', None) != _assoc_key:
+            _sc = getattr(self.connection_status, '_scan_cycles', 1)
+            if _sc <= 2 and getattr(self.connection_status, '_last_printed', None) != _assoc_key:
                 if self.connection_status.essid:
                     print(ok + ' Associated: {} (ESSID: {})'.format(bssid, self.connection_status.essid))
                 else:
@@ -3588,6 +3602,9 @@ class Companion:
             self.connection_status._last_printed = _assoc_key
         elif 'EAPOL: txStart' in line:
             self.connection_status.status = 'eapol_start'
+            # If we suppressed cycles with \r, print a newline first to close that line
+            if getattr(self.connection_status, '_scan_cycles', 0) > 2:
+                print()
             print(f'{info} EAPOL Start sent...')
         elif 'EAP entering state IDENTITY' in line:
             print(f'{info} Identity Request received')
@@ -4653,7 +4670,12 @@ class WiFiScanner:
                 print(f'{err} Invalid selection')
 
     def _print_network_table(self, network_list: Dict):
-        """Print a formatted and color-coded scan table."""
+        """Print a formatted and color-coded scan table.
+
+        Automatically switches to a compact single-column layout when the
+        terminal is narrower than 110 characters (e.g. a phone screen in
+        Termux) so that no row ever wraps and all key info stays visible.
+        """
 
         def truncate(s, length, postfix='...'):
             if len(s) > length:
@@ -4670,19 +4692,41 @@ class WiFiScanner:
                 return '{}{}\033[00m'.format(_map[color], text)
             return text
 
+        # Detect terminal width — fall back to 80 if unavailable (common on phones)
+        try:
+            _term_cols = os.get_terminal_size().columns
+        except OSError:
+            _term_cols = 80
+        _compact = _term_cols < 110
+
         gen = WPSpin()
 
-        print('\nLegend: {} {} {} {} {}'.format(
-            colored('HIGH vuln probability', 'green'),
-            colored('WPS locked / WPA3',    'red'),
-            colored('Already cracked',      'yellow'),
-            colored('MED  vuln probability', 'cyan'),
-            'LOW  / unknown vuln',
-        ))
-        print('{:<4} {:<18} {:<26} {:<11} {:<9} {:<6} {:<7} {:<10} {:<9} {:<}'.format(
-            '#', 'BSSID', 'ESSID', 'Security', 'Ch/Band', 'Signal', 'Sig',
-            'Dist/SNR', 'VulnProb', 'Vendor / Model'))
-        print('-' * 125)
+        # ── Legend ──────────────────────────────────────────────────────────
+        if _compact:
+            print('\n{} {} {} {}'.format(
+                colored('HIGH', 'green'), colored('LOCK', 'red'),
+                colored('DONE', 'yellow'), colored('MED', 'cyan'),
+            ))
+        else:
+            print('\nLegend: {} {} {} {} {}'.format(
+                colored('HIGH vuln probability', 'green'),
+                colored('WPS locked / WPA3',    'red'),
+                colored('Already cracked',      'yellow'),
+                colored('MED  vuln probability', 'cyan'),
+                'LOW  / unknown vuln',
+            ))
+
+        sep_w = min(_term_cols, 125)
+
+        if _compact:
+            # Narrow header: #  BSSID  ESSID  Sec  PWR  Vuln
+            print('{:<3} {:<17} {:<14} {:<8} {:<4} {}'.format(
+                '#', 'BSSID', 'ESSID', 'Sec', 'dBm', 'Vuln'))
+        else:
+            print('{:<4} {:<18} {:<26} {:<11} {:<9} {:<6} {:<7} {:<10} {:<9} {:<}'.format(
+                '#', 'BSSID', 'ESSID', 'Security', 'Ch/Band', 'Signal', 'Sig',
+                'Dist/SNR', 'VulnProb', 'Vendor / Model'))
+        print('-' * sep_w)
 
         items = list(network_list.items())
         if getattr(globals().get('args'), 'reverse_scan', False):
@@ -4696,7 +4740,6 @@ class WiFiScanner:
             ssid_raw   = network['ESSID']
             ssid_hints = _ssid_pin_hint(ssid_raw)
             hint_tag   = '[H]' if ssid_hints else ''
-            essid      = truncate(ssid_raw, 22) + hint_tag
 
             ch_band   = 'ch{} {}'.format(network['Channel'], network['Band']) if network['Channel'] else '?'
             vendor    = network['Manufacturer'] or _get_vendor(network['BSSID'])
@@ -4721,7 +4764,7 @@ class WiFiScanner:
             has_specific = bool(suggested) and not generic_only
             model_vuln   = bool(self.vuln_list and model_str and model_str in self.vuln_list)
 
-            # ── Vulnerability probability scoring ──────────────────────────
+            # ── Vulnerability probability scoring ──────────────────────
             vuln_score = 0
             if model_vuln:
                 vuln_score += 40
@@ -4737,31 +4780,55 @@ class WiFiScanner:
                 vuln_score = min(vuln_score + 5, 99)
 
             if vuln_score >= 70:
-                vp_str = colored(f'HIGH {vuln_score:>2}%', 'green')
+                vp_str    = colored(f'H{vuln_score:>2}%' if _compact else f'HIGH {vuln_score:>2}%', 'green')
             elif vuln_score >= 35:
-                vp_str = colored(f'MED  {vuln_score:>2}%', 'yellow')
+                vp_str    = colored(f'M{vuln_score:>2}%' if _compact else f'MED  {vuln_score:>2}%', 'yellow')
             elif vuln_score > 0:
-                vp_str = colored(f'LOW  {vuln_score:>2}%', 'red')
+                vp_str    = colored(f'L{vuln_score:>2}%' if _compact else f'LOW  {vuln_score:>2}%', 'red')
             else:
-                vp_str = 'UNKN    '
+                vp_str    = '?  ' if _compact else 'UNKN    '
 
-            line = '{:<4} {:<18} {:<26} {:<11} {:<9} {:<6} {} {:<12} {:<9} {:<}'.format(
-                number, network['BSSID'], essid,
-                sec_field, ch_band, network['Level'],
-                sig_bar, dist_snr, vp_str, truncate(vm, 28))
+            if _compact:
+                # Compact row: fit in ~80 cols — no signal bar, no dist/SNR, no vendor
+                essid_c  = truncate(ssid_raw, 13) + (hint_tag or '')
+                sec_c    = truncate(sec_field, 8)
+                line = '{:<3} {:<17} {:<14} {:<8} {:<4} {}'.format(
+                    number, network['BSSID'], essid_c,
+                    sec_c, str(network['Level']), vp_str)
+                # Second line: model/vendor info (indented, only if present)
+                model_c  = truncate(vm, _term_cols - 6) if vm else ''
+                if model_c:
+                    line += '\n   ' + colored(model_c, 'white' if _USE_COLOR else None)
+            else:
+                essid    = truncate(ssid_raw, 22) + hint_tag
+                line = '{:<4} {:<18} {:<26} {:<11} {:<9} {:<6} {} {:<12} {:<9} {:<}'.format(
+                    number, network['BSSID'], essid,
+                    sec_field, ch_band, network['Level'],
+                    sig_bar, dist_snr, vp_str, truncate(vm, 28))
 
+            color_key = None
             if (network['BSSID'], network['ESSID']) in self.stored:
-                print(colored(line, 'yellow'))
+                color_key = 'yellow'
             elif network['WPS locked'] or network['WPA3']:
-                print(colored(line, 'red'))
+                color_key = 'red'
             elif vuln_score >= 70:
-                print(colored(line, 'green'))
+                color_key = 'green'
             elif has_specific or vuln_score >= 35:
-                print(colored(line, 'cyan'))
+                color_key = 'cyan'
+
+            if color_key and not _compact:
+                # In full mode apply color to whole row
+                print(colored(line, color_key))
+            elif color_key and _compact:
+                # In compact mode color only the first line; model line already colored
+                first, *rest = line.split('\n', 1)
+                print(colored(first, color_key))
+                if rest:
+                    print(rest[0])
             else:
                 print(line)
 
-        print('-' * 125)
+        print('-' * sep_w)
         hints_total = sum(1 for _, n in items if _ssid_pin_hint(n['ESSID']))
         print(f'{info} Total WPS networks: {len(network_list)}'
               + (f'  |  [H] SSID-hint targets: {hints_total}' if hints_total else ''))
