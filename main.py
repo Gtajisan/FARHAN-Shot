@@ -3396,7 +3396,19 @@ class Companion:
         line = line.rstrip('\n')
 
         if verbose:
-            sys.stderr.write(line + '\n')
+            # Skip raw hexdump lines for fields we already print in parsed/
+            # truncated form below — they would otherwise flood the phone screen
+            # with hundreds of unreadable hex characters.
+            _is_parsed_hexdump = (
+                'hexdump' in line and
+                any(k in line for k in (
+                    'Enrollee Nonce', 'DH own Public Key', 'DH peer Public Key',
+                    'AuthKey', 'E-Hash1', 'E-Hash2',
+                    'Registrar Nonce', 'E-S1', 'E-S2', 'Network Key',
+                ))
+            )
+            if not _is_parsed_hexdump:
+                sys.stderr.write(line + '\n')
 
         if line.startswith('WPS: '):
             if 'Building Message M' in line:
@@ -3445,7 +3457,7 @@ class Companion:
                 if len(val) == 192 * 2:
                     self.pixie_creds.pkr = val
                     if pixiemode:
-                        print(p_status + ' PKR      : {}...'.format(val[:32]))
+                        print(p_status + ' PKR      : {}...'.format(val[:24]))
                 elif pixiemode:
                     print(f'{warn} PKR parse failed ({len(val)//2 if val else 0}/192 bytes)')
             elif 'DH peer Public Key' in line and 'hexdump' in line:
@@ -3453,7 +3465,7 @@ class Companion:
                 if len(val) == 192 * 2:
                     self.pixie_creds.pke = val
                     if pixiemode:
-                        print(p_status + ' PKE      : {}...'.format(val[:32]))
+                        print(p_status + ' PKE      : {}...'.format(val[:24]))
                 elif pixiemode:
                     print(f'{warn} PKE parse failed ({len(val)//2 if val else 0}/192 bytes)')
             elif 'AuthKey' in line and 'hexdump' in line:
@@ -3461,7 +3473,7 @@ class Companion:
                 if len(val) == 32 * 2:
                     self.pixie_creds.authkey = val
                     if pixiemode:
-                        print(p_status + ' AuthKey  : {}'.format(val))
+                        print(p_status + ' AuthKey  : {}...'.format(val[:24]))
                 elif pixiemode:
                     print(f'{warn} AuthKey parse failed ({len(val)//2 if val else 0}/32 bytes)')
             elif 'E-Hash1' in line and 'hexdump' in line:
@@ -3469,7 +3481,7 @@ class Companion:
                 if len(val) == 32 * 2:
                     self.pixie_creds.e_hash1 = val
                     if pixiemode:
-                        print(p_status + ' E-Hash1  : {}'.format(val))
+                        print(p_status + ' E-Hash1  : {}...'.format(val[:24]))
                 elif pixiemode:
                     print(f'{warn} E-Hash1 parse failed ({len(val)//2 if val else 0}/32 bytes)')
             elif 'E-Hash2' in line and 'hexdump' in line:
@@ -3477,7 +3489,7 @@ class Companion:
                 if len(val) == 32 * 2:
                     self.pixie_creds.e_hash2 = val
                     if pixiemode:
-                        print(p_status + ' E-Hash2  : {}'.format(val))
+                        print(p_status + ' E-Hash2  : {}...'.format(val[:24]))
                 elif pixiemode:
                     print(f'{warn} E-Hash2 parse failed ({len(val)//2 if val else 0}/32 bytes)')
             elif 'Registrar Nonce' in line and 'hexdump' in line:
@@ -3507,7 +3519,10 @@ class Companion:
         elif ': State: ' in line:
             if '-> SCANNING' in line:
                 self.connection_status.status = 'scanning'
-                print(f'{info} Scanning...')
+                # Only print when transitioning INTO scanning (not repeated noise)
+                if getattr(self.connection_status, '_last_printed', None) != 'scanning':
+                    print(f'{info} Scanning...')
+                self.connection_status._last_printed = 'scanning'
         elif 'WPS-AP-SETUP-LOCKED' in line:
             self.connection_status.wps_locked = True
             self.connection_status.status = 'WPS_FAIL'
@@ -3540,9 +3555,14 @@ class Companion:
                     ).encode('latin1').decode('utf-8', errors='replace')
                 except Exception:
                     self.connection_status.essid = ''
-            print(f'{info} Authenticating...')
+            # Deduplicate: suppress repeated consecutive auth messages
+            if getattr(self.connection_status, '_last_printed', None) != 'authenticating':
+                print(f'{info} Authenticating...')
+            self.connection_status._last_printed = 'authenticating'
         elif 'Authentication response' in line:
-            print(f'{ok} Authenticated')
+            if getattr(self.connection_status, '_last_printed', None) != 'authenticated':
+                print(f'{ok} Authenticated')
+            self.connection_status._last_printed = 'authenticated'
         elif 'Trying to associate with' in line:
             self.connection_status.status = 'associating'
             if 'SSID' in line:
@@ -3553,13 +3573,19 @@ class Companion:
                     ).encode('latin1').decode('utf-8', errors='replace')
                 except Exception:
                     self.connection_status.essid = ''
-            print(f'{info} Associating with AP...')
+            # Deduplicate: suppress repeated consecutive associate messages
+            if getattr(self.connection_status, '_last_printed', None) != 'associating':
+                print(f'{info} Associating with AP...')
+            self.connection_status._last_printed = 'associating'
         elif ('Associated with' in line) and (self.interface in line):
             bssid = line.split()[-1].upper()
-            if self.connection_status.essid:
-                print(ok + ' Associated: {} (ESSID: {})'.format(bssid, self.connection_status.essid))
-            else:
-                print(ok + ' Associated: {}'.format(bssid))
+            _assoc_key = f'associated_{bssid}'
+            if getattr(self.connection_status, '_last_printed', None) != _assoc_key:
+                if self.connection_status.essid:
+                    print(ok + ' Associated: {} (ESSID: {})'.format(bssid, self.connection_status.essid))
+                else:
+                    print(ok + ' Associated: {}'.format(bssid))
+            self.connection_status._last_printed = _assoc_key
         elif 'EAPOL: txStart' in line:
             self.connection_status.status = 'eapol_start'
             print(f'{info} EAPOL Start sent...')
