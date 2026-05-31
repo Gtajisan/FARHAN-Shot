@@ -4562,9 +4562,12 @@ class Companion:
 
         conn_timeout = self.timeout
         deadline = time.time() + conn_timeout
+        _deadline_extended = False   # extend once when AP proves it's alive
 
         while True:
-            if time.time() > deadline:
+            _now = time.time()
+
+            if _now > deadline:
                 print(f'{warn} WPS exchange timed out after {conn_timeout}s -- '
                       f'AP may be unreachable or rate-limiting.')
                 self.connection_status.status = 'WPS_FAIL'
@@ -4581,6 +4584,31 @@ class Companion:
                 else:
                     self.connection_status.status = 'WPS_FAIL'
                 break
+
+            # ── Deadline extension on first contact ──────────────────────
+            # Once the AP has replied with M2 or later, we know it is alive
+            # and worth waiting for.  Extend the deadline to ensure a slow
+            # but responding AP gets the full timeout from the point of contact.
+            _last_m = self.connection_status.last_m_message
+            _m_time = self.connection_status.m_message_time
+            if _last_m >= 2 and not _deadline_extended:
+                deadline = max(deadline, _now + conn_timeout)
+                _deadline_extended = True
+
+            # ── Per-message stall detection ───────────────────────────────
+            # When we're past M2 but no new M-message has arrived for
+            # M_STALL_SEC seconds, the AP has gone silent mid-exchange.
+            # Cancel immediately and retry the same PIN — no point burning
+            # the full remaining timeout waiting for a reply that won't come.
+            if _last_m >= 3 and _m_time > 0:
+                _stall_sec = _now - _m_time
+                _stall_limit = 15.0  # seconds — generous for slow APs
+                if _stall_sec > _stall_limit:
+                    print(f'{warn} AP silent for {_stall_sec:.0f}s after M{_last_m} -- '
+                          f'cancelling early and retrying same PIN')
+                    self.connection_status.status = 'M_STALL'
+                    break
+
             ready, _, _ = _select.select([self.wpas.stdout], [], [], 0.1)
             if not ready:
                 continue
@@ -4833,6 +4861,13 @@ class Companion:
                 # Restore timeout to original value in case it was escalated
                 self.timeout = self._base_timeout
                 return f_half
+            elif self.connection_status.status == 'M_STALL':
+                # AP went silent mid-exchange (e.g. stuck after M3/M4).
+                # Retry the same PIN after a brief pause — do NOT advance.
+                _stall_m = self.connection_status.last_m_message
+                print(f'{warn} Stalled at M{_stall_m} -- retrying same PIN after 3s')
+                time.sleep(3.0)
+                continue
             elif self.connection_status.status == 'WPS_FAIL':
                 wps_fail_streak += 1
                 self.handle_attack_failure('timeout')
@@ -4898,6 +4933,11 @@ class Companion:
                     or self.connection_status.last_m_message > 6):
                 self.attack_stats['consecutive_failures'] = 0
                 return pin
+            elif self.connection_status.status == 'M_STALL':
+                _stall_m = self.connection_status.last_m_message
+                print(f'{warn} Stalled at M{_stall_m} -- retrying same PIN after 3s')
+                time.sleep(3.0)
+                continue
             elif self.connection_status.status == 'WPS_FAIL':
                 wps_fail_streak += 1
                 self.handle_attack_failure('timeout')
