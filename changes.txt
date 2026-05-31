@@ -4,6 +4,81 @@
 ================================================================
 
 ----------------------------------------------------------------
+LATEST — v3.4.0: OneShot-Extended (OSE) feature integration
+Hash   : (pending)
+----------------------------------------------------------------
+SUMMARY:
+  Merged 15 features from OneShot-Extended (chickendrop89) into
+  main.py without removing any existing FARHAN-Shot logic.
+  Tool version bumped to 3.4.0.
+
+CHANGES IN main.py:
+  [PixiewpsData]
+  - Added `e_bssid` slot to PixiewpsData.__slots__
+  - Added --e-bssid flag to get_pixie_cmd(); set automatically
+    from current BSSID before each pixiewps run (__runPixiewps)
+
+  [ConnectionStatus]
+  - Added `del_station_count` slot to track AP de-auth events
+
+  [Pixie Dust engine]
+  - Added mode 5 (D-Link/Realtek-v2) to _MLABELS and
+    _ordered_modes in the chipset-hint pixiewps pass
+
+  [WPS handler — __handle_wpas]
+  - M2D (WPS Message 2D) detection: sets status WPS_FAIL and
+    prints a diagnostic when the AP rejects enrollment
+  - NL80211_CMD_DEL_STATION counter: warns after 5 de-auth
+    events, indicating rate-limiting or WPS lockout
+
+  [WPS connection loop — __wps_connection]
+  - Interface-up guard: aborts early if the wireless interface
+    disappears mid-exchange (/sys/class/net/<iface> check)
+
+  [single_connection — Pixie Dust success path]
+  - Auto-adds Pixie-Dusted AP to vulnwsc.txt (vuln_list_file)
+  - Auto-saves cracked credentials to NetworkManager or Android
+    WiFi when --save-ap is used
+
+  [single_connection — GOT_PSK handler]
+  - Calls NetworkManager.save_ap() on any PIN-crack success
+    when --save-ap is active
+
+  [NetworkManager]
+  - New static method save_ap(essid, password, is_android=False):
+    persists cracked AP via nmcli on Linux or Android cmd wifi
+
+  [Companion.__init__]
+  - Reads _vuln_list_file and _save_ap from advanced_options
+
+  [Module-level helpers added after ifaceUp]
+  - _add_to_vuln_list()          : appends entry to vulnwsc.txt
+  - _get_interfering_processes() : finds NM/dhclient via netlink
+  - _kill_interfering_processes(): kills them, saves list to /tmp
+  - _restore_killed_processes()  : re-launches saved processes
+
+  [New CLI arguments]
+  - -N / --null-pin        : force PIN 00000000
+  - -k / --kill            : kill interfering processes pre-attack
+  - --restore-procs        : atexit-restore processes killed by -k
+  - --save-ap              : save cracked AP to NM / Android WiFi
+  - -D / --dont-touch-settings: skip Android WiFi disable/restore
+
+  [Main loop]
+  - null_pin applied before attack (args.pin = '00000000')
+  - kill/restore_procs wired up with atexit
+  - vuln_list_file + save_ap passed into _advanced_options
+  - Android disableWifi/enableWifi gated on dont_touch_settings
+
+  [usage() string]
+  - Documents all new flags with examples
+  - Version line updated to v3.4.0 + OSE attribution
+
+  [Module docstring]
+  - Version bumped to v3.4.0
+  - OSE credit line added
+
+----------------------------------------------------------------
 COMMIT 1 — Initial commit
 Hash   : cc03321
 ----------------------------------------------------------------
