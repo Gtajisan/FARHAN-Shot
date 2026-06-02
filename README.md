@@ -1,75 +1,61 @@
 <div align="center">
 
 ```
-███████╗ █████╗ ██████╗ ██╗  ██╗ █████╗ ███╗   ██╗      ███████╗██╗  ██╗ ██████╗ ████████╗
-██╔════╝██╔══██╗██╔══██╗██║  ██║██╔══██╗████╗  ██║      ██╔════╝██║  ██║██╔═══██╗╚══██╔══╝
-█████╗  ███████║██████╔╝███████║███████║██╔██╗ ██║█████╗███████╗███████║██║   ██║   ██║   
-██╔══╝  ██╔══██║██╔══██╗██╔══██║██╔══██║██║╚██╗██║╚════╝╚════██║██╔══██║██║   ██║   ██║   
-██║     ██║  ██║██║  ██║██║  ██║██║  ██║██║ ╚████║      ███████║██║  ██║╚██████╔╝   ██║   
-╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝      ╚══════╝╚═╝  ╚═╝ ╚═════╝    ╚═╝   
+  ___  _   ____  _  _   __   _  _     ____  _  _   __  ____
+ / __)( ) (  _ \( )( ) / _\ ( \( )   / ___)( )( ) /  \(_  _)
+( (__  )(  ) __/ )() (/    \ )  (    \___ \ )__(  (  O ) )(
+ \___)(__)(__)  \____/ \_/\_/(_)\_)   (____/(_)(_) \__/ (__)
 ```
 
-**FARHAN-Shot v2.3.0** — Advanced WPS Penetration Testing Framework
+**FARHAN-Shot** — WPS Penetration Testing Tool
 
 [![Version](https://img.shields.io/badge/version-2.3.0-brightgreen)](https://github.com/Gtajisan/FARHAN-Shot)
-[![Python](https://img.shields.io/badge/python-3.6%2B-blue)](https://python.org)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Kali%20%7C%20Termux-orange)](https://termux.com)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Kali%20%7C%20Termux-blue)](https://termux.com)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![Author](https://img.shields.io/badge/author-Gtajisan-informational)](https://github.com/Gtajisan)
+
+> For authorized security testing only. Do not use on networks you don't own.
 
 </div>
 
 ---
 
-## Overview
+## What It Does
 
-**FARHAN-Shot** is a WPS security auditing tool built for penetration testers and security researchers. It runs in **managed mode** — no monitor mode or packet injection required — and works on Linux, Kali, and Android via Termux.
+FARHAN-Shot automates WPS attacks against Wi-Fi routers. No monitor mode needed — runs in managed mode via `wpa_supplicant`.
 
-It automates three attack vectors against WPS-enabled access points:
-
-| Attack | Description |
-|---|---|
-| **Pixie Dust** (`-K`) | Offline PIN cracking via weak nonce RNG — very fast, one handshake |
-| **Bruteforce** (`-B`) | Systematic enumeration of all ~11,000 valid WPS PINs |
-| **Push-Button** (`--pbc`) | WPS PBC association — no PIN required |
-
-Powered by `wpa_supplicant` and `pixiewps`, with 108+ PIN algorithms and a 3,336-entry static PIN database.
-
-> **For authorized testing only.** Only use on networks you own or have explicit written permission to test. The author assumes no responsibility for misuse.
+| Attack | Flag | Speed |
+|---|---|---|
+| Pixie Dust — offline PIN crack | `-K` | Fast |
+| PIN Bruteforce — ~11k combinations | `-B` | Slow |
+| Push-Button Connect — no PIN | `--pbc` | Instant |
 
 ---
 
 ## Requirements
 
-| Dependency | Install |
-|---|---|
-| Python 3.6+ | `apt install python3` |
-| wpa_supplicant | `apt install wpasupplicant` |
-| pixiewps | `apt install pixiewps` |
-| iw | `apt install iw` |
-| Root / sudo | Required for interface control |
+```
+Python 3.6+   wpa_supplicant   pixiewps   iw   Root/sudo
+```
 
 ---
 
 ## Installation
 
-### Linux / Kali
-
+**Linux / Kali**
 ```bash
-sudo apt update && sudo apt install -y wpasupplicant pixiewps iw python3
+sudo apt install -y wpasupplicant pixiewps iw python3
 git clone --depth 1 https://github.com/Gtajisan/FARHAN-Shot.git
 cd FARHAN-Shot
 sudo python3 main.py --help
 ```
 
-### Android / Termux — One-liner
-
+**Android / Termux — One-liner**
 ```bash
 curl -sSf https://raw.githubusercontent.com/Gtajisan/FARHAN-Shot_Termux_installer/master/installer.sh | bash
 ```
 
-### Android / Termux — Manual
-
+**Android / Termux — Manual**
 ```bash
 pkg update && pkg upgrade -y
 pkg install root-repo git tsu python wpa-supplicant pixiewps iw openssl -y
@@ -79,14 +65,10 @@ cd FARHAN-Shot
 sudo python3 main.py -i wlan0 -K
 ```
 
-### Update / Uninstall
-
+**Update / Uninstall**
 ```bash
-# Update
-cd FARHAN-Shot && git pull
-
-# Uninstall
-sudo rm -rf FARHAN-Shot
+cd FARHAN-Shot && git pull          # update
+sudo rm -rf FARHAN-Shot             # uninstall
 ```
 
 ---
@@ -97,63 +79,52 @@ sudo rm -rf FARHAN-Shot
 sudo python3 main.py [OPTIONS]
 ```
 
-**Scan nearby WPS networks and auto-attack:**
 ```bash
+# Scan nearby networks and attack
 sudo python3 main.py -K
-```
 
-**Specify your wireless interface:**
-```bash
+# Specify interface
 sudo python3 main.py -i wlan0 -K
-```
 
-**Target a known BSSID directly (skip scan):**
-```bash
+# Target a specific router
 sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K
-```
 
-**Bruteforce:**
-```bash
+# Bruteforce
 sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -B
-```
 
-**Scan only — no attack:**
-```bash
+# Scan only — no attack
 sudo python3 main.py --scan-only
-```
 
-**Save results to file:**
-```bash
+# Save results
 sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K -w -o results.json
 ```
 
-> **Android pre-flight:** Turn Wi-Fi off in system settings → enable Mobile Hotspot → enable Location → run with root (`sudo` or `tsu`).
+> **Android tip:** Turn Wi-Fi off → enable Hotspot → enable Location → run as root.
 
 ---
 
-## Command Reference
+## Options
 
-| Flag | Description |
+| Flag | What it does |
 |---|---|
-| `-i`, `--interface` | Wireless interface (auto-detected if omitted) |
-| `-b`, `--bssid` | Target AP MAC address — skips interactive scan |
-| `-K`, `--pixie-dust` | Pixie Dust attack (recommended first) |
-| `-B`, `--bruteforce` | Online WPS PIN bruteforce |
-| `--pbc` | WPS Push-Button Connect |
-| `-p`, `--pin` | Use a specific 4- or 8-digit PIN |
-| `--all-pins` | Try every PIN from all 108+ algorithms |
-| `--scan-only` | Show scan results and exit |
-| `--channel` | Filter scan to a specific Wi-Fi channel |
-| `-F`, `--pixie-force` | Run pixiewps with `--force` (full PIN range) |
-| `-X`, `--show-pixie-cmd` | Print the exact pixiewps command used |
-| `-w`, `--write` | Save credentials to `reports/stored.txt` and `.csv` |
-| `-o`, `--output` | Append cracked credentials to a JSON file |
-| `-d`, `--delay` | Delay (seconds) between PIN attempts |
-| `--timeout` | Per-connection WPS timeout (default: 30s) |
-| `-l`, `--loop` | Return to scan after each attempt |
-| `-v`, `--verbose` | Show raw wpa_supplicant debug output |
-| `--no-color` | Strip ANSI colors (useful when piping output) |
-| `--mtk-wifi` | Activate MediaTek Wi-Fi driver (some Android SoCs) |
+| `-i` | Wireless interface (auto-detected if omitted) |
+| `-b` | Target BSSID — skips scan |
+| `-K` | Pixie Dust attack |
+| `-B` | PIN Bruteforce |
+| `--pbc` | Push-Button Connect |
+| `-p` | Use a specific PIN |
+| `--all-pins` | Try all 108+ algorithm PINs |
+| `--scan-only` | Scan and exit |
+| `--channel` | Limit scan to one channel |
+| `-F` | Force full PIN range in Pixie Dust |
+| `-w` | Save credentials to file |
+| `-o` | Export results to JSON |
+| `-d` | Delay between attempts (seconds) |
+| `--timeout` | WPS timeout per attempt (default: 30s) |
+| `-l` | Loop back to scan after each attack |
+| `-v` | Verbose wpa_supplicant output |
+| `--no-color` | Strip colors (good for logging) |
+| `--mtk-wifi` | MediaTek driver fix (Android) |
 | `--iface-down` | Bring interface down on exit |
 
 ---
@@ -163,13 +134,13 @@ sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K -w -o results.json
 | Problem | Fix |
 |---|---|
 | RF-kill blocked | `sudo rfkill unblock wifi` |
-| Device or resource busy (-16) | `sudo systemctl stop NetworkManager` then retry |
-| wpa_supplicant control socket error | `sudo pkill wpa_supplicant` then retry |
-| pixiewps not found | `sudo apt install pixiewps` / `pkg install pixiewps` |
-| Interface disappears (MediaTek SoC) | Add `--mtk-wifi` flag |
-| Pixie Dust collects data but no PIN found | Try `-F` flag or increase `--timeout 60` |
-| WPS lockout | Tool backs off automatically; switch to `-K` (one handshake only) |
-| No networks found | Toggle interface: `sudo python3 main.py -i wlan0 --scan-only` |
+| Interface busy | `sudo systemctl stop NetworkManager` |
+| wpa_supplicant socket error | `sudo pkill wpa_supplicant` then retry |
+| pixiewps not found | `sudo apt install pixiewps` or `pkg install pixiewps` |
+| Interface disappears (MediaTek) | Add `--mtk-wifi` |
+| Pixie Dust fails to find PIN | Try `-F` or `--timeout 60` |
+| WPS locked | Use `-K` — needs only one handshake |
+| No networks found | Retry: `sudo python3 main.py --scan-only` |
 
 ---
 
@@ -183,36 +154,27 @@ sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K -w -o results.json
 
 ---
 
-## Acknowledgements
+## Credits
 
-| Name | Contribution |
+| | |
 |---|---|
 | [DRYGDRYG](https://github.com/drygdryg) | Core OneShot architecture |
 | [rofl0r](https://github.com/rofl0r) | Initial OneShot implementation |
-| [Wiire](https://github.com/wiire-a) | pixiewps development |
-| [fr0stb1rd](https://github.com/fr0stb1rd) | 3WiFi WPS PIN algorithms |
-| Monohrom | Testing and bug reports |
-| Mohammad Al Amin | Source contributions |
-| **FARHAN-MUH-TASIM / Gtajisan** | FARHAN-Shot — creation and all enhancements |
+| [Wiire](https://github.com/wiire-a) | pixiewps |
+| [fr0stb1rd](https://github.com/fr0stb1rd) | WPS PIN algorithms |
+| **Gtajisan** | FARHAN-Shot — all enhancements |
 
 ---
 
 <div align="center">
 
-<a href="https://youtu.be/5janYQg1-Yw?si=jua2TI2c_k9slAkC">
-  <img src="https://raw.githubusercontent.com/rahuldkjain/github-profile-readme-generator/master/src/images/icons/Social/youtube.svg" height="30" width="40"/>
-</a>
-&nbsp;
-<a href="https://m.facebook.com/story.php?story_fbid=pfbid0EHHt7trGAv99XWDk1onVJ8XPTRZzv7KNfschNu7K9yjvo3Vh3jTLcxMPDkGm9D15l&id=100094924471568&mibextid=ZbWKwL">
-  <img src="https://raw.githubusercontent.com/rahuldkjain/github-profile-readme-generator/master/src/images/icons/Social/facebook.svg" height="30" width="40"/>
-</a>
-
-<br><br>
+<a href="https://youtu.be/5janYQg1-Yw?si=jua2TI2c_k9slAkC">YouTube</a> &nbsp;·&nbsp;
+<a href="https://github.com/Gtajisan/FARHAN-Shot">GitHub</a>
 
 ![](https://img.shields.io/github/stars/Gtajisan/FARHAN-Shot?style=social)
 &nbsp;
 ![](https://img.shields.io/github/forks/Gtajisan/FARHAN-Shot?style=social)
 
-<sub>Built for security professionals and researchers. Use responsibly.</sub>
+<sub>Built for security professionals. Use responsibly.</sub>
 
 </div>
