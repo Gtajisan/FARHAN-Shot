@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FARHAN-Shot v3.4.0 -- Advanced WPS Penetration Testing Framework
+FARHAN-Shot v3.5.0 -- Advanced WPS Penetration Testing Framework
 Author  : Gtajisan (FARHAN-MUH-TASIM)
 GitHub  : https://github.com/Gtajisan/FARHAN-Shot
 Based on: OneShot 0.0.2 (c) 2017 rofl0r
@@ -71,7 +71,7 @@ FS_HIDE_PIN      = False
 FS_HIDE_PASSWORD = False
 FS_HIDE_MAC      = False
 
-__version__ = '3.4.0'
+__version__ = '3.5.0'
 
 # -- ANSI color definitions ------------------------------------------------------
 red = "\033[1;31m"
@@ -1133,7 +1133,7 @@ def _print_health_check(interface: str = '') -> None:
         return f'{bc}╠{"═" * lp}{t}{"═" * rp}╣{r}'
 
     print(f'{bc}╔{"═" * (W + 2)}╗{r}')
-    print(f'{bc}║{r}{"  SYSTEM HEALTH CHECK -- FARHAN-Shot v3.3.0  ":^{W + 2}}{bc}║{r}')
+    print(f'{bc}║{r}{f"  SYSTEM HEALTH CHECK -- FARHAN-Shot v{__version__}  ":^{W + 2}}{bc}║{r}')
     print(_section('PERMISSIONS'))
     print(_hrow('Root / sudo access', ok_s if res['root'] else fail_s,
                 'uid=0  (good)' if res['root'] else 'Re-run with sudo!'))
@@ -4511,34 +4511,48 @@ class Companion:
         # Always save to persistent crack store (store/FARHAN-Shot_crack_data.txt)
         save_entry(ssid=_essid, pin=_pin, psk=_psk)
 
-        # Always write to Wifi.txt in script directory
         _script_dir = os.path.dirname(os.path.realpath(__file__))
-        wifi_txt    = os.path.join(_script_dir, 'Wifi.txt')
+
+        def _write_cred_block(f):
+            """Write a credential block to an already-open file handle."""
+            f.write('=' * 52 + '\n')
+            if _bssid:
+                f.write(f' BSSID    : {_bssid}\n')
+            f.write(f' SSID     : {_essid}\n')
+            f.write(f' Password : {_psk}\n')
+            f.write(f' WPS PIN  : {_pin}\n')
+            f.write(f' Captured : {ts}\n')
+            f.write('=' * 52 + '\n\n')
+
+        # ── FARHAN-Shot.txt  (primary output file, name requested by user) ─────
+        farhan_txt = os.path.join(_script_dir, 'FARHAN-Shot.txt')
+        try:
+            with open(farhan_txt, 'a', encoding='utf-8') as f:
+                _write_cred_block(f)
+            print(f"{ok} Credentials saved: {farhan_txt}")
+        except PermissionError:
+            _fallback_fs = os.path.join(str(pathlib.Path.home()), 'FARHAN-Shot.txt')
+            try:
+                with open(_fallback_fs, 'a', encoding='utf-8') as f:
+                    _write_cred_block(f)
+                print(f"{ok} Credentials saved (fallback): {_fallback_fs}")
+            except Exception as fe:
+                print(f"{warn} Could not write FARHAN-Shot.txt: {fe}")
+        except Exception as e:
+            print(f"{warn} FARHAN-Shot.txt write error: {e}")
+
+        # ── Wifi.txt  (legacy compatibility file) ──────────────────────────────
+        wifi_txt = os.path.join(_script_dir, 'Wifi.txt')
         try:
             with open(wifi_txt, 'a', encoding='utf-8') as f:
-                f.write('=' * 52 + '\n')
-                if _bssid:
-                    f.write(f' BSSID    : {_bssid}\n')
-                f.write(f' SSID     : {_essid}\n')
-                f.write(f' Password : {_psk}\n')
-                f.write(f' WPS PIN  : {_pin}\n')
-                f.write(f' Captured : {ts}\n')
-                f.write('=' * 52 + '\n\n')
-            print(f"{ok} Credentials saved: {wifi_txt}")
+                _write_cred_block(f)
+            print(f"{ok} Credentials also saved: {wifi_txt}")
         except PermissionError:
-            # Fallback: try home directory
             _fallback = os.path.join(str(pathlib.Path.home()), 'Wifi.txt')
             try:
                 with open(_fallback, 'a', encoding='utf-8') as f:
-                    f.write('=' * 52 + '\n')
-                    if _bssid:
-                        f.write(f' BSSID    : {_bssid}\n')
-                    f.write(f' SSID     : {_essid}\n')
-                    f.write(f' Password : {_psk}\n')
-                    f.write(f' WPS PIN  : {_pin}\n')
-                    f.write(f' Captured : {ts}\n')
-                    f.write('=' * 52 + '\n\n')
-                print(f"{ok} Credentials saved (fallback): {_fallback}")
+                    _write_cred_block(f)
+                print(f"{ok} Credentials also saved (fallback): {_fallback}")
                 print(f"{warn} Note: script dir not writable -- saved to home dir instead")
             except Exception as fe:
                 print(f"{warn} Could not write Wifi.txt to script dir or home: {fe}")
@@ -5393,12 +5407,15 @@ class WiFiScanner:
         return cls._MATCHERS
 
     def __init__(self, interface: str, vuln_list=None, channel_filter=None,
-                 min_rssi=-90, prefer_close=False):
+                 min_rssi=-90, prefer_close=False, wps1_only=False,
+                 scan_retries=3, no_retry=False):
         self.interface      = interface
         self.vuln_list      = vuln_list
         self.channel_filter = channel_filter  # int or None
         self.min_rssi       = min_rssi        # dBm: hide weaker networks (long-distance filter)
         self.prefer_close   = prefer_close    # sort by descending signal strength
+        self.wps1_only      = wps1_only       # only show WPS 1.0 (non-WPS2) networks
+        self.scan_retries   = 1 if no_retry else max(1, scan_retries)
         self._freq_cache: Dict[str, int] = {}  # BSSID -> MHz from last scan
 
         reports_fname = os.path.dirname(os.path.realpath(__file__)) + '/reports/stored.csv'
@@ -5545,14 +5562,28 @@ class WiFiScanner:
                 networks[-1]['WPA3'] = True
 
         cmd  = 'iw dev {} scan'.format(self.interface)
-        try:
-            proc = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, encoding='utf-8', errors='replace',
-                                  timeout=30)
-            lines = proc.stdout.splitlines()
-        except subprocess.TimeoutExpired:
-            print(f'{warn} iw scan timed out after 30s — check interface and driver')
-            return False
+        lines = []
+        _max_scan_retries = self.scan_retries
+        for _scan_attempt in range(1, _max_scan_retries + 1):
+            try:
+                proc = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, encoding='utf-8', errors='replace',
+                                      timeout=35)
+                _out = proc.stdout or ''
+                if 'command failed' in _out and _scan_attempt < _max_scan_retries:
+                    _errmsg = _out.strip().splitlines()[0] if _out.strip() else 'unknown error'
+                    print(f'{warn} iw scan attempt {_scan_attempt} failed ({_errmsg}), retrying...')
+                    time.sleep(1.5 * _scan_attempt)
+                    continue
+                lines = _out.splitlines()
+                break
+            except subprocess.TimeoutExpired:
+                if _scan_attempt < _max_scan_retries:
+                    print(f'{warn} iw scan timed out (attempt {_scan_attempt}/{_max_scan_retries}), retrying...')
+                    time.sleep(2)
+                else:
+                    print(f'{warn} iw scan timed out after {_max_scan_retries} attempts — check interface and driver')
+                    return False
         networks = []
 
         # Map pre-compiled class-level patterns to local handler functions.
@@ -5590,6 +5621,14 @@ class WiFiScanner:
 
         # Filter: WPS only
         networks = [x for x in networks if bool(x['WPS'])]
+
+        # Filter: WPS 1.0 only (--wps1-only flag) — skip WPS 2.0 and locked APs
+        if self.wps1_only:
+            before = len(networks)
+            networks = [x for x in networks if not x['WPS2'] and not x['WPS locked']]
+            dropped = before - len(networks)
+            if dropped:
+                print(f'{info} --wps1-only: skipped {dropped} WPS 2.0 / locked network(s)')
 
         # Filter: optional channel
         if self.channel_filter:
@@ -5689,14 +5728,14 @@ class WiFiScanner:
 
         # ── Legend ──────────────────────────────────────────────────────────
         if _compact:
-            print('\n{} {} {} {}'.format(
-                colored('HIGH', 'green'), colored('LOCK', 'red'),
+            print('\n{} {} {} {} WPS1.0⚠=vulnerable WPS2.0=harder'.format(
+                colored('HIGH', 'green'), colored('LOCK/WPA3', 'red'),
                 colored('DONE', 'yellow'), colored('MED', 'cyan'),
             ))
         else:
-            print('\nLegend: {} {} {} {} {}'.format(
+            print('\nLegend: {} {} {} {} {}  |  WPS1.0⚠ = highly vulnerable  WPS2.0 = harder  [LOCK] = locked'.format(
                 colored('HIGH vuln probability', 'green'),
-                colored('WPS locked / WPA3',    'red'),
+                colored('WPS locked / WPA3™',   'red'),
                 colored('Already cracked',      'yellow'),
                 colored('MED  vuln probability', 'cyan'),
                 'LOW  / unknown vuln',
@@ -5737,10 +5776,14 @@ class WiFiScanner:
 
             wps_tag = ''
             if network['WPS']:
-                wps_tag = '[WPS{}{}]'.format(
-                    network['WPS'], '.2' if network['WPS2'] else '')
+                if network['WPS2']:
+                    wps_tag = '[WPS2.0]'
+                else:
+                    wps_tag = '[WPS1.0\u26a0]'
             if network['WPA3']:
-                wps_tag += '[WPA3]'
+                wps_tag += '[WPA3\u2122]'
+            if network.get('WPS locked'):
+                wps_tag += '[LOCK]'
 
             sig_bar   = _signal_bar(network['Level'])
             sec_field = network['Security type'] + wps_tag
@@ -6122,24 +6165,69 @@ th{{background:#1a1a1a;}}</style></head>
 
 
 class RFKill:
-    """Manage RF-Kill (wireless kill switch)."""
+    """Manage RF-Kill (wireless kill switch).
+
+    Supports both the ``rfkill`` userspace tool and the direct sysfs interface
+    at ``/sys/class/rfkill/`` so it works on systems without the tool binary
+    (e.g. minimal Android/chroot environments).
+    """
+
+    @staticmethod
+    def _sysfs_unblock_wifi():
+        """Attempt to unblock wifi via /sys/class/rfkill sysfs entries."""
+        base = '/sys/class/rfkill'
+        if not os.path.isdir(base):
+            return False
+        unblocked_any = False
+        try:
+            for entry in os.listdir(base):
+                type_path  = os.path.join(base, entry, 'type')
+                state_path = os.path.join(base, entry, 'state')
+                soft_path  = os.path.join(base, entry, 'soft')
+                try:
+                    with open(type_path, 'r') as tf:
+                        if tf.read().strip() != 'wlan':
+                            continue
+                    # write 1 to soft to unblock
+                    with open(soft_path, 'w') as sf:
+                        sf.write('1\n')
+                    unblocked_any = True
+                except (IOError, OSError):
+                    continue
+        except Exception:
+            pass
+        return unblocked_any
 
     @staticmethod
     def disable_rfkill(interface=None):
-        try:
-            r = subprocess.run(['rfkill', 'unblock', 'wifi'],
-                               capture_output=True, text=True, timeout=5)
-            if r.returncode == 0:
-                print(f'{ok} RF-Kill disabled for WiFi')
-                return True
-            print(f'{warn} Failed to disable RF-Kill: {r.stderr}')
-            return False
-        except FileNotFoundError:
-            print(f'{warn} rfkill tool not found')
-            return False
-        except Exception as e:
-            print(f'{err} Error disabling RF-Kill: {e}')
-            return False
+        """Unblock WiFi via rfkill tool (with sysfs fallback).
+
+        Retries once after 1 second if the first attempt fails so that a
+        briefly busy RF-Kill daemon does not permanently block the attack.
+        """
+        for attempt in range(1, 3):
+            try:
+                r = subprocess.run(['rfkill', 'unblock', 'wifi'],
+                                   capture_output=True, text=True, timeout=5)
+                if r.returncode == 0:
+                    print(f'{ok} RF-Kill unblocked for WiFi (rfkill tool, attempt {attempt})')
+                    return True
+                if attempt == 1:
+                    print(f'{warn} rfkill unblock attempt {attempt} failed, retrying...')
+                    time.sleep(1)
+            except FileNotFoundError:
+                print(f'{warn} rfkill binary not found — trying sysfs fallback...')
+                if RFKill._sysfs_unblock_wifi():
+                    print(f'{ok} RF-Kill unblocked via sysfs')
+                    return True
+                print(f'{err} sysfs unblock also failed — interface may stay blocked')
+                return False
+            except Exception as e:
+                print(f'{err} Error disabling RF-Kill (attempt {attempt}): {e}')
+                if attempt < 2:
+                    time.sleep(1)
+        print(f'{warn} Failed to disable RF-Kill after 2 attempts')
+        return False
 
     @staticmethod
     def enable_rfkill(interface=None):
@@ -6152,12 +6240,41 @@ class RFKill:
 
     @staticmethod
     def check_rfkill_status():
+        """Return a human-readable RF-Kill status string, or None on error."""
         try:
             r = subprocess.run(['rfkill', 'list', 'wifi'],
                                capture_output=True, text=True, timeout=5)
             return r.stdout
+        except FileNotFoundError:
+            # Fallback: read sysfs
+            base = '/sys/class/rfkill'
+            if not os.path.isdir(base):
+                return None
+            lines = []
+            try:
+                for entry in sorted(os.listdir(base)):
+                    tp = os.path.join(base, entry, 'type')
+                    st = os.path.join(base, entry, 'soft')
+                    try:
+                        with open(tp) as tf, open(st) as sf:
+                            if tf.read().strip() == 'wlan':
+                                blocked = sf.read().strip() == '0'
+                                lines.append(f'{entry}: wlan  Soft blocked: {"yes" if blocked else "no"}')
+                    except (IOError, OSError):
+                        continue
+            except Exception:
+                pass
+            return '\n'.join(lines) if lines else None
         except Exception:
             return None
+
+    @staticmethod
+    def is_blocked():
+        """Return True if any WiFi RF-Kill switch is software-blocked."""
+        status = RFKill.check_rfkill_status()
+        if status is None:
+            return False
+        return 'soft blocked: yes' in status.lower()
 
 
 class NetworkManager:
@@ -7077,17 +7194,23 @@ Advanced:
     --csv-output=<file>      : Write cracked credentials to a CSV file
     --pin-algo=<algo>        : Force a specific WPS PIN algorithm by name
     --handle-rfkill          : Auto-disable RF-Kill block before attack
+    --show-rfkill            : Show RF-Kill status for all wireless interfaces and exit
     --use-nm                 : Use NetworkManager CLI to manage connections
     --advanced-recon         : Run enhanced recon (channel, WPS, vendor info)
     --detect-weak-algo       : Analyse target for weak PIN algorithms before attack
     --bypass-rate-limit      : Enable rate-limit bypass strategies (progressive delay)
     --wordlist=<file>        : Run dictionary attack from a wordlist file
+    --wps1-only              : Only attack WPS 1.0 networks (skip WPS 2.0 and locked)
+    --scan-retries=<n>       : iw scan retries before giving up [3]
+    --no-retry               : Disable automatic scan retry (single attempt only)
+    --empty-pin              : Try blank/empty PIN string (some APs accept it)
     -k, --kill               : Kill interfering processes (NM, dhclient, etc.) before attack
     --restore-procs          : Restore processes killed by -k/--kill on exit
     -D, --dont-touch-settings: (Android) Do not disable/restore WiFi on start/exit
 
 Output files (written automatically on crack success):
-    Wifi.txt                 : Credentials in script directory (fallback: ~/Wifi.txt)
+    FARHAN-Shot.txt          : Primary credentials file in script directory (fallback: ~/FARHAN-Shot.txt)
+    Wifi.txt                 : Legacy credentials file in script directory (fallback: ~/Wifi.txt)
     store/FARHAN-Shot_crack_data.txt : Persistent crack archive (always appended)
     reports/stored.txt       : Full record of cracked APs (when -w/--write used)
     reports/stored.csv       : Same data in CSV format (when -w/--write used)
@@ -7105,6 +7228,9 @@ Example:
     %(prog)s -i wlan0 -B -M -L --session /tmp/atk.json   # Bruteforce with MAC change & session
     %(prog)s -i wlan0 -B --wordlist /opt/wps-pins.txt    # Dictionary attack
     %(prog)s -i wlan0 -K --lock-delay 120                # Back off 2 min on lockout
+    %(prog)s -i wlan0 --scan-only --wps1-only            # Show only WPS 1.0 targets
+    %(prog)s -i wlan0 --show-rfkill                      # Check RF-Kill status
+    %(prog)s -i wlan0 -K --handle-rfkill                 # Auto-unblock RF-Kill then attack
 """
 
 
@@ -7209,6 +7335,16 @@ if __name__ == '__main__':
                         help='Enable progressive-delay rate-limit bypass strategies')
     parser.add_argument('--wordlist',               type=str, default=None, metavar='<file>',
                         help='Run a dictionary attack using PIN wordlist file')
+    parser.add_argument('--scan-retries',           type=int, default=3, metavar='<n>',
+                        help='Number of iw scan retries before giving up [3]')
+    parser.add_argument('--wps1-only',              action='store_true',
+                        help='Only show/attack WPS 1.0 networks (skip WPS 2.0 and locked APs)')
+    parser.add_argument('--show-rfkill',            action='store_true',
+                        help='Display RF-Kill status for all wireless interfaces and exit')
+    parser.add_argument('--empty-pin',              action='store_true',
+                        help='Try empty/null PIN (blank string) in addition to 00000000')
+    parser.add_argument('--no-retry',               action='store_true',
+                        help='Disable automatic scan retry on failure (single attempt only)')
 
     # -- FireSoft / OneShot credential-masking options --------------------------
     fs_group = parser.add_argument_group(
@@ -7376,6 +7512,12 @@ if __name__ == '__main__':
         print(f'{info} --null-pin: using PIN 00000000 (null-pin attack)')
         args.pin = '00000000'
 
+    # -- Apply --empty-pin: try blank PIN string (some routers accept it) ---------
+    if getattr(args, 'empty_pin', False):
+        print(f'{info} --empty-pin: also testing blank/empty PIN (router-specific)')
+        if not args.pin:
+            args.pin = ''
+
     _advanced_options = {
         'delay':            args.delay or 0,
         'timeout':          args.timeout,
@@ -7392,10 +7534,26 @@ if __name__ == '__main__':
         'save_ap':          getattr(args, 'save_ap', False),
     }
 
+    # -- --show-rfkill: display RF-Kill status and exit ---------------------------
+    if getattr(args, 'show_rfkill', False):
+        print(f'{info} Checking RF-Kill status...')
+        status = RFKill.check_rfkill_status()
+        if status:
+            print(status)
+        else:
+            print(f'{warn} Could not determine RF-Kill status (rfkill not found or no wifi devices)')
+        if RFKill.is_blocked():
+            print(f'{warn} WiFi is RF-Kill BLOCKED. Run: rfkill unblock wifi   (or use --handle-rfkill)')
+        else:
+            print(f'{ok} WiFi RF-Kill is clear (not blocked)')
+        sys.exit(0)
+
     # -- Optional pre-attack steps ------------------------------------------------
     if getattr(args, 'handle_rfkill', False):
         print(f'{info} Attempting to unblock RF-Kill...')
         RFKill.disable_rfkill(args.interface)
+    elif RFKill.is_blocked():
+        print(f'{warn} RF-Kill is blocking WiFi! Use --handle-rfkill to auto-unblock.')
 
     if getattr(args, 'kill', False):
         print(f'{info} Killing interfering wireless processes...')
@@ -7422,7 +7580,10 @@ if __name__ == '__main__':
         scanner = WiFiScanner(args.interface, vuln_list,
                               channel_filter=getattr(args, 'channel', None),
                               min_rssi=getattr(args, 'min_rssi', -90),
-                              prefer_close=getattr(args, 'prefer_close', False))
+                              prefer_close=getattr(args, 'prefer_close', False),
+                              wps1_only=getattr(args, 'wps1_only', False),
+                              scan_retries=getattr(args, 'scan_retries', 3),
+                              no_retry=getattr(args, 'no_retry', False))
         os.system('clear')
         print(_load_banner())
         _print_startup_panel(
@@ -7458,7 +7619,10 @@ if __name__ == '__main__':
                     scanner = WiFiScanner(args.interface, vuln_list,
                                           channel_filter=getattr(args, 'channel', None),
                                           min_rssi=getattr(args, 'min_rssi', -90),
-                                          prefer_close=getattr(args, 'prefer_close', False))
+                                          prefer_close=getattr(args, 'prefer_close', False),
+                                          wps1_only=getattr(args, 'wps1_only', False),
+                                          scan_retries=getattr(args, 'scan_retries', 3),
+                                          no_retry=getattr(args, 'no_retry', False))
                     if not args.loop:
                         print(f'{info} No BSSID specified -- scanning for WPS networks...')
                     network_info = scanner.prompt_network()
