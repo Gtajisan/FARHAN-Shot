@@ -1002,36 +1002,186 @@ def _check_nm_running() -> bool:
     return False
 
 
+def _is_kali() -> bool:
+    """Return True if running on Kali Linux (any flavour including NetHunter)."""
+    try:
+        if os.path.isfile('/etc/kali_version'):
+            return True
+        if os.path.isfile('/etc/os-release'):
+            with open('/etc/os-release', 'r') as fh:
+                content = fh.read().lower()
+                if 'kali' in content:
+                    return True
+    except Exception:
+        pass
+    try:
+        import platform
+        return 'kali' in platform.platform().lower()
+    except Exception:
+        return False
+
+
+def _distro_name() -> str:
+    """Return a short distro label: Kali | Debian | Ubuntu | Arch | Fedora | Linux."""
+    try:
+        if os.path.isfile('/etc/os-release'):
+            with open('/etc/os-release', 'r') as fh:
+                data = dict(
+                    line.strip().split('=', 1)
+                    for line in fh
+                    if '=' in line
+                )
+            name = data.get('NAME', '').strip('"').lower()
+            if 'kali'   in name: return 'Kali'
+            if 'ubuntu' in name: return 'Ubuntu'
+            if 'debian' in name: return 'Debian'
+            if 'arch'   in name: return 'Arch'
+            if 'fedora' in name: return 'Fedora'
+            if 'centos' in name: return 'CentOS'
+            if 'manjaro' in name: return 'Manjaro'
+    except Exception:
+        pass
+    return 'Linux'
+
+
+def _install_hint(tool: str) -> str:
+    """Return the platform-appropriate install command for a missing tool."""
+    distro = _distro_name()
+    _apt  = f'apt install {tool}'
+    _dnf  = f'dnf install {tool}'
+    _pac  = f'pacman -S {tool}'
+    _pkg  = f'pkg install {tool}'
+    _hints = {
+        'wpa_supplicant': {
+            'Kali': 'apt install wpasupplicant', 'Debian': 'apt install wpasupplicant',
+            'Ubuntu': 'apt install wpasupplicant', 'Arch': 'pacman -S wpa_supplicant',
+            'Fedora': 'dnf install wpa_supplicant', 'Manjaro': 'pacman -S wpa_supplicant',
+        },
+        'pixiewps': {
+            'Kali': 'apt install pixiewps', 'Debian': 'apt install pixiewps',
+            'Ubuntu': 'apt install pixiewps || snap install pixiewps',
+            'Arch': 'yay -S pixiewps', 'Fedora': 'dnf install pixiewps',
+            'Manjaro': 'pamac install pixiewps',
+        },
+        'iw': {
+            'Kali': 'apt install iw', 'Debian': 'apt install iw',
+            'Ubuntu': 'apt install iw', 'Arch': 'pacman -S iw',
+            'Fedora': 'dnf install iw', 'Manjaro': 'pacman -S iw',
+        },
+        'rfkill': {
+            'Kali': 'apt install rfkill', 'Debian': 'apt install rfkill',
+            'Ubuntu': 'apt install rfkill', 'Arch': 'pacman -S util-linux',
+            'Fedora': 'dnf install rfkill', 'Manjaro': 'pacman -S util-linux',
+        },
+        'aircrack-ng': {
+            'Kali': 'apt install aircrack-ng', 'Debian': 'apt install aircrack-ng',
+            'Ubuntu': 'apt install aircrack-ng', 'Arch': 'pacman -S aircrack-ng',
+            'Fedora': 'dnf install aircrack-ng', 'Manjaro': 'pamac install aircrack-ng',
+        },
+        'macchanger': {
+            'Kali': 'apt install macchanger', 'Debian': 'apt install macchanger',
+            'Ubuntu': 'apt install macchanger', 'Arch': 'pacman -S macchanger',
+            'Fedora': 'dnf install macchanger', 'Manjaro': 'pamac install macchanger',
+        },
+        'nmcli': {
+            'Kali': 'apt install network-manager', 'Debian': 'apt install network-manager',
+            'Ubuntu': 'apt install network-manager', 'Arch': 'pacman -S networkmanager',
+            'Fedora': 'dnf install NetworkManager', 'Manjaro': 'pacman -S networkmanager',
+        },
+    }
+    return _hints.get(tool, {}).get(distro, _apt if distro in ('Kali','Debian','Ubuntu') else _pac)
+
+
+def _get_interface_phy(interface: str) -> Optional[str]:
+    """Return the wiphy (phy0, phy1 …) for the given interface, or None."""
+    try:
+        path = f'/sys/class/net/{interface}/phy80211/name'
+        if os.path.isfile(path):
+            with open(path) as fh:
+                return fh.read().strip()
+        r = subprocess.run(['iw', 'dev', interface, 'info'],
+                           capture_output=True, text=True, timeout=3)
+        for line in r.stdout.splitlines():
+            m = re.search(r'wiphy\s+(\d+)', line)
+            if m:
+                return f'phy{m.group(1)}'
+    except Exception:
+        pass
+    return None
+
+
+def _interface_supports_wps(interface: str) -> bool:
+    """Return True if the driver advertises WPS (station-mode WPS support)."""
+    try:
+        r = subprocess.run(['iw', 'dev', interface, 'info'],
+                           capture_output=True, text=True, timeout=3)
+        return r.returncode == 0 and bool(r.stdout.strip())
+    except Exception:
+        return False
+
+
 def _detect_interface() -> Optional[str]:
     """Try to auto-detect a suitable wireless interface.
 
-    Tries three methods in order:
-      1. iw dev        — works on all Linux/Termux/NetHunter systems with iw
-      2. /sys/class/net — works on Android/Termux even without iw
-      3. TermuxCompat   — dedicated Android/Termux wireless interface scan
+    Tries five methods in order (most reliable first):
+      1. iw dev           — standard Linux / NetHunter / Termux
+      2. ip link          — works when iw is absent
+      3. /sys/class/net   — kernel sysfs (always present on Linux)
+      4. /proc/net/dev    — classic procfs fallback
+      5. TermuxCompat     — Android/Termux edge-case scanner
     """
-    # 1. iw dev
+    WLAN_PREFIXES = ('wlan', 'wlp', 'wlx', 'ath', 'ra', 'wifi', 'nl80211')
+
+    # 1. iw dev (best: also tells us the interface is a proper nl80211 device)
     try:
         r = subprocess.run(['iw', 'dev'], stdout=subprocess.PIPE,
                            stderr=subprocess.DEVNULL, encoding='utf-8', timeout=5)
         for line in r.stdout.splitlines():
             m = re.match(r'\s+Interface\s+(\S+)', line)
-            if m:
-                iface = m.group(1)
-                if iface not in ('lo',):
+            if m and m.group(1) not in ('lo',):
+                return m.group(1)
+    except Exception:
+        pass
+
+    # 2. ip link (skip loopback, look for wireless-named interfaces)
+    try:
+        r = subprocess.run(['ip', '-o', 'link', 'show'], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, encoding='utf-8', timeout=5)
+        for line in r.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 2:
+                iface = parts[1].rstrip(':').split('@')[0]
+                if any(iface.startswith(p) for p in WLAN_PREFIXES):
                     return iface
     except Exception:
         pass
 
-    # 2. /sys/class/net — common wireless interface name prefixes
+    # 3. /sys/class/net (kernel sysfs — no tool required)
     try:
         for iface in sorted(os.listdir('/sys/class/net')):
-            if iface.startswith(('wlan', 'wlp', 'wlx', 'ath', 'ra')):
+            if any(iface.startswith(p) for p in WLAN_PREFIXES):
+                phy_path = f'/sys/class/net/{iface}/phy80211'
+                wireless_path = f'/sys/class/net/{iface}/wireless'
+                if os.path.exists(phy_path) or os.path.exists(wireless_path):
+                    return iface
+        # Second pass: name-prefix match even without the phy80211 symlink
+        for iface in sorted(os.listdir('/sys/class/net')):
+            if any(iface.startswith(p) for p in WLAN_PREFIXES):
                 return iface
     except Exception:
         pass
 
-    # 3. TermuxCompat helper (covers edge cases on rooted Android / chroot)
+    # 4. /proc/net/dev (classic procfs fallback — always present on Linux)
+    try:
+        with open('/proc/net/dev', 'r') as fh:
+            for line in fh:
+                iface = line.strip().split(':')[0].strip()
+                if any(iface.startswith(p) for p in WLAN_PREFIXES):
+                    return iface
+    except Exception:
+        pass
+
+    # 5. TermuxCompat helper (covers edge cases on rooted Android / chroot)
     try:
         ifaces = TermuxCompat.get_wireless_interfaces()
         if ifaces:
@@ -1132,40 +1282,65 @@ def _print_health_check(interface: str = '') -> None:
         rp = W + 2 - len(t) - lp
         return f'{bc}╠{"═" * lp}{t}{"═" * rp}╣{r}'
 
+    _distro = _distro_name()
+    _kali   = _is_kali()
+
     print(f'{bc}╔{"═" * (W + 2)}╗{r}')
     print(f'{bc}║{r}{f"  SYSTEM HEALTH CHECK -- FARHAN-Shot v{__version__}  ":^{W + 2}}{bc}║{r}')
     print(_section('PERMISSIONS'))
     print(_hrow('Root / sudo access', ok_s if res['root'] else fail_s,
-                'uid=0  (good)' if res['root'] else 'Re-run with sudo!'))
-    print(_section('REQUIRED TOOLS'))
+                'uid=0  (good)' if res['root'] else 'Re-run with sudo or as root!'))
+    print(_section(f'REQUIRED TOOLS  [{_distro}]'))
     for t in ('wpa_supplicant', 'pixiewps', 'iw'):
         found = res['tools'].get(t, False)
-        path  = shutil.which(t) or 'not found'
-        print(_hrow(t, ok_s if found else fail_s, path))
+        if found:
+            path = shutil.which(t) or 'installed'
+            print(_hrow(t, ok_s, path))
+        else:
+            hint = _install_hint(t)
+            print(_hrow(t, fail_s, f'MISSING  →  {hint}'))
     print(_section('OPTIONAL TOOLS'))
-    for t in ('hashcat', 'aircrack-ng', 'rfkill'):
-        found = res['tools'].get(t, False)
-        path  = shutil.which(t) or 'not installed'
-        print(_hrow(t, ok_s if found else na_s, path))
+    _optional_map = {
+        'rfkill':      'rfkill unblock/block WiFi',
+        'aircrack-ng': 'WPA cracking + monitor mode',
+        'hashcat':     'GPU-accelerated hash cracking',
+        'macchanger':  'MAC spoofing for -M/--mac-changer',
+        'nmcli':       'NetworkManager CLI (--use-nm / --save-ap)',
+    }
+    for t, desc in _optional_map.items():
+        found = bool(shutil.which(t))
+        path  = shutil.which(t) or _install_hint(t)
+        print(_hrow(f'{t}', ok_s if found else na_s,
+                    (shutil.which(t) or '') + (f'  [{desc}]' if found else f'  install: {_install_hint(t)}')))
     if interface:
         print(_section(f'WIRELESS INTERFACE  [{interface}]'))
-        ii = res['interface']
-        print(_hrow('Interface up', ok_s if ii['up'] else fail_s, interface))
-        print(_hrow('MAC address',  ok_s if ii['mac'] else warn_s, ii['mac'] or 'unknown'))
+        ii  = res['interface']
+        phy = _get_interface_phy(interface) or 'unknown'
+        print(_hrow('Interface up',  ok_s if ii['up'] else fail_s, interface))
+        print(_hrow('MAC address',   ok_s if ii['mac'] else warn_s, ii['mac'] or 'unknown'))
         print(_hrow('Kernel driver', ok_s if ii['driver'] != 'unknown' else warn_s, ii['driver']))
+        print(_hrow('PHY device',    ok_s if phy != 'unknown' else na_s,   phy))
         rk = ii.get('rfkill_blocked', False)
         print(_hrow('RF-Kill status', fail_s if rk else ok_s,
-                    'BLOCKED -- run: rfkill unblock wifi' if rk else 'clear'))
+                    'BLOCKED  →  run: sudo rfkill unblock wifi  OR use --handle-rfkill'
+                    if rk else 'clear'))
     print(_section('DATA FILES'))
     for fname, sz in res['files'].items():
         if sz is not None:
             print(_hrow(fname, ok_s, f'{sz:,} bytes  ({sz // 1024} KB)'))
         else:
-            print(_hrow(fname, warn_s, 'not found -- reduced PIN database'))
+            print(_hrow(fname, warn_s, 'not found — reduced PIN database'))
     print(_section('SYSTEM'))
     nm = res['nm_running']
+    print(_hrow('Distro',         ok_s,                   _distro + (' (Kali - recommended)' if _kali else '')))
+    _py = f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}'
+    print(_hrow('Python version', ok_s if sys.version_info >= (3, 6) else fail_s, _py))
     print(_hrow('NetworkManager', warn_s if nm else ok_s,
-                'running -- may conflict with wpa_supplicant' if nm else 'not running'))
+                'running — use -k to stop it before attack' if nm else 'not running'))
+    if nm:
+        _has_systemctl = bool(shutil.which('systemctl'))
+        _stop_hint = 'sudo systemctl stop NetworkManager' if _has_systemctl else 'sudo nmcli networking off'
+        print(_hrow('  → stop hint', na_s, _stop_hint + '  (or use -k flag)'))
     print(_section('OVERALL'))
     ov = res['overall']
     print(_hrow('System ready for WPS attack', ok_s if ov else fail_s,
@@ -3867,7 +4042,10 @@ class Companion:
         if not shutil.which('wpa_supplicant'):
             raise RuntimeError(
                 'wpa_supplicant not found. Install with:\n'
+                f'  {_install_hint("wpa_supplicant")}   (your distro)\n'
                 '  apt install wpasupplicant   (Debian/Ubuntu/Kali)\n'
+                '  pacman -S wpa_supplicant    (Arch/Manjaro)\n'
+                '  dnf install wpa_supplicant  (Fedora/RHEL)\n'
                 '  pkg install wpa-supplicant  (Termux)')
 
         # Kill any stale wpa_supplicant that might hold our control socket path
@@ -7078,15 +7256,45 @@ _KILLED_PROCS_FILE = '/tmp/.farhan_shot_killed.json'
 def _kill_interfering_processes() -> dict:
     """Kill processes that may interfere with wpa_supplicant.
 
-    Detected via netlink socket ownership (see _get_interfering_processes).
-    Their command lines are saved to _KILLED_PROCS_FILE for later restoration.
+    Strategy (in order):
+      1. systemctl stop  — cleanly stops NetworkManager / iwd services where
+                           systemd is present (Linux desktop / Kali / Debian).
+      2. SIGTERM via PID — detected via netlink socket ownership for any
+                           remaining wpa_supplicant, dhclient, connman etc.
+
+    Command lines are saved to _KILLED_PROCS_FILE for later restoration.
     Returns the {pid: cmdline} dict of killed processes.
     """
+    killed: dict = {}
+
+    # 1. systemctl-based service stop (Linux only, silently skipped if unavailable)
+    _systemd_services = ('NetworkManager', 'iwd', 'connman', 'dhcpcd')
+    _systemctl = shutil.which('systemctl')
+    if _systemctl:
+        for _svc in _systemd_services:
+            try:
+                _active = subprocess.run(
+                    [_systemctl, 'is-active', '--quiet', _svc],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3
+                )
+                if _active.returncode == 0:
+                    _r = subprocess.run(
+                        [_systemctl, 'stop', _svc],
+                        capture_output=True, text=True, timeout=8
+                    )
+                    if _r.returncode == 0:
+                        print(f'{ok} systemctl stop {_svc}')
+                        killed[f'service:{_svc}'] = f'systemctl start {_svc}'
+                    else:
+                        print(f'{warn} systemctl stop {_svc} failed: {_r.stderr.strip()[:60]}')
+            except Exception:
+                pass
+
+    # 2. SIGTERM via netlink PID detection (catches anything systemctl missed)
     procs = _get_interfering_processes()
-    if not procs:
+    if not procs and not killed:
         print(f'{info} No interfering processes detected')
         return {}
-    killed: dict = {}
     for _pid, _cmd in procs.items():
         try:
             os.kill(_pid, _signal.SIGTERM)
@@ -7095,6 +7303,7 @@ def _kill_interfering_processes() -> dict:
             print(f'{ok} Stopped interfering process [{_pid}]: {_name}')
         except (ProcessLookupError, PermissionError) as _e:
             print(f'{warn} Could not stop PID {_pid}: {_e}')
+
     if killed:
         try:
             with open(_KILLED_PROCS_FILE, 'w') as _jf:
@@ -7111,7 +7320,22 @@ def _restore_killed_processes() -> None:
             killed = json.load(_jf)
     except (FileNotFoundError, json.JSONDecodeError):
         return
+
+    _systemctl = shutil.which('systemctl')
+
     for _pid_str, _cmd in killed.items():
+        # Entries written by the systemctl branch look like 'service:NetworkManager'
+        if _pid_str.startswith('service:') and _systemctl:
+            _svc = _pid_str.split(':', 1)[1]
+            try:
+                subprocess.run([_systemctl, 'start', _svc],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
+                print(f'{ok} Restored service: {_svc}')
+            except Exception as _e:
+                print(f'{warn} Could not restore service {_svc}: {_e}')
+            continue
+
+        # PID-based entry: re-launch the original command
         _parts = [p for p in _cmd.split() if p]
         if not _parts:
             continue
@@ -7133,7 +7357,7 @@ def die(msg):
 
 def usage():
     return """
-FARHAN-Shot v3.4.0 -- Advanced WPS Penetration Testing Framework
+FARHAN-Shot v3.5.0 -- Advanced WPS Penetration Testing Framework
 Based on OneShot 0.0.2 (c) 2017 rofl0r | Enhanced by Gtajisan
 OSE features integrated from OneShot-Extended by chickendrop89
 
@@ -7409,7 +7633,7 @@ if __name__ == '__main__':
         FS_OS_TARGET = "NetHunter"
     elif TermuxCompat.is_termux():
         FS_OS_TARGET = "Termux"
-    elif os.path.isfile('/etc/kali_version') or 'kali' in _check_system_os().lower():
+    elif _is_kali():
         FS_OS_TARGET = "Kali"
     # else: keep default "Linux"
 
