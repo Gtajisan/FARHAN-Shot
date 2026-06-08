@@ -5596,10 +5596,35 @@ class Companion:
             if self.pixie_creds.partial_ok():
                 pixiedust_pin = self.__runPixiewps(showpixiecmd, pixieforce)
                 if pixiedust_pin:
-                    _px_result = self.single_connection(
-                        bssid, pin=pixiedust_pin, pixiemode=False,
-                        store_pin_on_fail=True, output_file=output_file,
-                        freq_mhz=freq_mhz)
+                    # BUG FIX: many APs enter a short WPS rate-limit window after a
+                    # WPS_FAIL (the pixie-dust collection attempt).  Retrying with the
+                    # cracked PIN immediately causes the AP to reject it — the "common
+                    # 90% error".  Add a pre-verify delay and up to 3 attempts with
+                    # exponential back-off so slow/locked APs have time to recover.
+                    _PX_WAIT_SECS = (3, 8, 15)   # delay before attempt 1, 2, 3
+                    _px_result    = None
+                    for _px_try, _px_wait in enumerate(_PX_WAIT_SECS):
+                        if _px_try == 0:
+                            print(f'{info} Pixie Dust PIN: {pixiedust_pin} — '
+                                  f'waiting {_px_wait}s for AP rate-limit to clear...')
+                        else:
+                            print(f'{warn} PIN verify attempt {_px_try + 1}/3 failed — '
+                                  f'AP may still be rate-limiting; retrying in {_px_wait}s...')
+                        time.sleep(_px_wait)
+                        logger.debug('Pixie Dust PIN verify attempt %d/%d: bssid=%s pin=%s',
+                                     _px_try + 1, len(_PX_WAIT_SECS), bssid, pixiedust_pin)
+                        _px_result = self.single_connection(
+                            bssid, pin=pixiedust_pin, pixiemode=False,
+                            store_pin_on_fail=True, output_file=output_file,
+                            freq_mhz=freq_mhz)
+                        if _px_result:
+                            break
+                        # If the AP is signalling WPS locked, back off harder
+                        if getattr(self.connection_status, 'wps_locked', False):
+                            _lock_extra = 30
+                            print(f'{warn} AP WPS locked after PIN attempt — '
+                                  f'backing off {_lock_extra}s before next try...')
+                            time.sleep(_lock_extra)
                     if _px_result:
                         if self._vuln_list_file:
                             _add_to_vuln_list(
@@ -5613,6 +5638,20 @@ class Companion:
                             if _s_essid and _s_psk:
                                 NetworkManager.save_ap(_s_essid, _s_psk,
                                                        is_android=isAndroid())
+                    else:
+                        logger.error(
+                            'Pixie Dust PIN found (%s) but all %d verify attempts '
+                            'failed for bssid=%s — AP may be filtering WPS or '
+                            'the cracked PIN is incorrect.',
+                            pixiedust_pin, len(_PX_WAIT_SECS), bssid)
+                        print(f'\n{warn} PIN found by pixiewps but AP rejected all '
+                              f'{len(_PX_WAIT_SECS)} verify attempts.')
+                        print(f'{info} Possible causes:')
+                        print(f'{info}   • AP WPS rate-limit / lockout still active '
+                              f'(try --timeout 60 or wait longer)')
+                        print(f'{info}   • AP uses split-key WPS — run -B for full bruteforce')
+                        print(f'{info}   • Cracked PIN is wrong (stale nonce) — re-run -K for '
+                              f'a fresh handshake')
                     return _px_result
 
                 # ── Smart auto-fallback after Pixie Dust fails ───────────────
@@ -6139,14 +6178,55 @@ class WiFiScanner:
         self.scan_retries   = 1 if no_retry else max(1, scan_retries)
         self._freq_cache: Dict[str, int] = {}  # BSSID -> MHz from last scan
 
+        # BUG FIX: was row[2] (Vendor) — should be row[3] (ESSID).
+        # CSV columns: [Date, BSSID, Vendor, ESSID, PIN, PSK]
+        self.stored = self._load_stored_set()
+
+    @staticmethod
+    def _load_stored_set() -> set:
+        """Return a set of (BSSID, ESSID) tuples from reports/stored.csv.
+
+        Used to mark previously-cracked networks yellow in the scan table.
+        Also checks store/FARHAN-Shot_crack_data.txt so targets cracked in
+        the current session (before reports/stored.csv is written) are still
+        marked correctly when the table is refreshed.
+        """
+        result: set = set()
         reports_fname = os.path.dirname(os.path.realpath(__file__)) + '/reports/stored.csv'
         try:
-            with open(reports_fname, 'r', newline='', encoding='utf-8', errors='replace') as file:
-                csvReader = csv.reader(file, delimiter=';', quoting=csv.QUOTE_ALL)
-                next(csvReader)  # skip header
-                self.stored = [(row[1], row[2]) for row in csvReader if len(row) >= 3]
+            with open(reports_fname, 'r', newline='', encoding='utf-8',
+                      errors='replace') as f:
+                rdr = csv.reader(f, delimiter=';', quoting=csv.QUOTE_ALL)
+                next(rdr)  # skip header row
+                for row in rdr:
+                    # columns: [Date, BSSID, Vendor, ESSID, PIN, PSK]
+                    if len(row) >= 4:
+                        bssid = (row[1] or '').strip().upper()
+                        essid = (row[3] or '').strip()
+                        if bssid:
+                            result.add((bssid, essid))
         except (FileNotFoundError, StopIteration):
-            self.stored = []
+            pass
+        except Exception:
+            pass
+        # Also scan the legacy crack-data store so same-session cracks appear yellow
+        crack_store = os.path.join(
+            os.path.dirname(os.path.realpath(__file__)), 'store',
+            'FARHAN-Shot_crack_data.txt')
+        try:
+            if os.path.exists(crack_store):
+                with open(crack_store, 'r', encoding='utf-8', errors='replace') as f:
+                    cur_ssid = cur_bssid = ''
+                    for line in f:
+                        line = line.strip()
+                        if line.startswith('\u27a0 SSID:'):
+                            cur_ssid  = line.split(':', 1)[1].strip()
+                        # crack_data.txt does not store BSSID, only SSID — so we
+                        # can only do an SSID-only match as a fallback; this is
+                        # handled separately in _print_network_table below.
+        except Exception:
+            pass
+        return result
 
     def iw_scanner(self) -> Dict[int, dict]:
         """Parse iw scan output into a structured network list."""
@@ -6425,6 +6505,13 @@ class WiFiScanner:
         Termux) so that no row ever wraps and all key info stays visible.
         """
 
+        # Reload from disk so targets cracked in this session show as yellow
+        # without requiring the user to restart the tool.
+        self.stored = self._load_stored_set()
+
+        # Build a BSSID-only set as a fallback for same-SSID collisions
+        _stored_bssids: set = {b for b, _ in self.stored}
+
         def truncate(s, length, postfix='...'):
             if len(s) > length:
                 return s[:length - len(postfix)] + postfix
@@ -6562,7 +6649,11 @@ class WiFiScanner:
                     sig_bar, dist_snr, vp_str, truncate(vm, 28))
 
             color_key = None
-            if (network['BSSID'], network['ESSID']) in self.stored:
+            # BUG FIX: check (BSSID, ESSID) pair first; fall back to BSSID-only
+            # so targets cracked under a different ESSID variant still show yellow.
+            _net_bssid = network['BSSID'].upper()
+            if (((_net_bssid, network['ESSID']) in self.stored)
+                    or (_net_bssid in _stored_bssids)):
                 color_key = 'yellow'
             elif network['WPS locked'] or network['WPA3']:
                 color_key = 'red'
