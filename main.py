@@ -39,6 +39,8 @@ from typing import Dict, List, Optional, Tuple, Set
 import threading
 import queue
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import logging
+import logging.handlers
 
 # -- FireSoft / OneShot compatibility: optional colorama + platform + distro ---
 try:
@@ -72,6 +74,66 @@ FS_HIDE_PASSWORD = False
 FS_HIDE_MAC      = False
 
 __version__ = '3.5.0'
+
+# ---------------------------------------------------------------------------
+# Logging setup — writes timestamped records to two rotating log files:
+#   farhan_shot_debug.log  — DEBUG level and above (all activity)
+#   farhan_shot_error.log  — ERROR level and above (failures only)
+# Call setup_logger() once near the top of main() to activate.
+# ---------------------------------------------------------------------------
+
+def setup_logger(log_dir: str = None) -> logging.Logger:
+    """Configure and return the module-wide 'farhan_shot' logger.
+
+    Creates two RotatingFileHandlers in *log_dir* (defaults to the
+    directory containing main.py):
+      - farhan_shot_debug.log  captures DEBUG and above (full trace)
+      - farhan_shot_error.log  captures ERROR and above (failures only)
+
+    Both handlers use the same timestamp-prefixed format:
+      [YYYY-MM-DD HH:MM:SS] LEVEL     message
+    """
+    _logger = logging.getLogger('farhan_shot')
+    if _logger.handlers:
+        return _logger  # already initialised — avoid duplicate handlers
+
+    _logger.setLevel(logging.DEBUG)
+
+    _fmt = logging.Formatter(
+        fmt='[%(asctime)s] %(levelname)-8s %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S',
+    )
+
+    base_dir = log_dir or os.path.dirname(os.path.realpath(__file__))
+    os.makedirs(base_dir, exist_ok=True)
+
+    # DEBUG handler — captures everything (10 MB × 3 backups)
+    _debug_path = os.path.join(base_dir, 'farhan_shot_debug.log')
+    _debug_h = logging.handlers.RotatingFileHandler(
+        _debug_path, maxBytes=10 * 1024 * 1024, backupCount=3,
+        encoding='utf-8',
+    )
+    _debug_h.setLevel(logging.DEBUG)
+    _debug_h.setFormatter(_fmt)
+
+    # ERROR handler — captures only warnings / errors / critical (5 MB × 3 backups)
+    _error_path = os.path.join(base_dir, 'farhan_shot_error.log')
+    _error_h = logging.handlers.RotatingFileHandler(
+        _error_path, maxBytes=5 * 1024 * 1024, backupCount=3,
+        encoding='utf-8',
+    )
+    _error_h.setLevel(logging.ERROR)
+    _error_h.setFormatter(_fmt)
+
+    _logger.addHandler(_debug_h)
+    _logger.addHandler(_error_h)
+
+    _logger.debug('Logger initialised — debug=%s  error=%s', _debug_path, _error_path)
+    return _logger
+
+
+# Module-level logger instance (handlers are added by setup_logger() at runtime)
+logger = logging.getLogger('farhan_shot')
 
 # -- ANSI color definitions ------------------------------------------------------
 red = "\033[1;31m"
@@ -271,10 +333,13 @@ def save_entry(ssid, pin, psk, file_path=None):
         with open(file_path, "a", encoding='utf-8') as file:
             file.write(entry)
     except PermissionError as e:
+        logger.error('save_entry: permission denied writing to %s: %s', file_path, e)
         sys.stderr.write(f'[!] save_entry: permission denied writing to {file_path}: {e}\n')
     except OSError as e:
+        logger.error('save_entry: OS error writing to %s: %s', file_path, e)
         sys.stderr.write(f'[!] save_entry: OS error writing to {file_path}: {e}\n')
     except Exception as e:
+        logger.error('save_entry: unexpected error: %s', e, exc_info=True)
         sys.stderr.write(f'[!] save_entry: unexpected error: {e}\n')
 
 
@@ -312,6 +377,7 @@ class FireSoftLogger:
             os.makedirs(self.log_dir, exist_ok=True)
             return True
         except OSError as e:
+            logger.error('FireSoftLogger: cannot create log dir %s: %s', self.log_dir, e)
             sys.stderr.write(f'[FS] Cannot create log dir {self.log_dir}: {e}\n')
             return False
 
@@ -355,6 +421,7 @@ class FireSoftLogger:
         # and cause search_previous to match everything in the log directory.
         _bssid_clean = (bssid or '').strip().upper()
         if not _bssid_clean or _bssid_clean in ('N/A', 'UNKNOWN', '00:00:00:00:00:00'):
+            logger.warning('FireSoftLogger.log_credential: no valid BSSID — skipping .OSP_Complete write')
             sys.stderr.write('[FS] log_credential: no valid BSSID — skipping .OSP_Complete write\n')
             return None
 
@@ -408,6 +475,7 @@ class FireSoftLogger:
             print(f"{_c}[FS]{_r} Crack log saved: {_w}{file_path}{_r}")
             return file_path
         except OSError as e:
+            logger.error('FireSoftLogger: failed to write log file %s: %s', file_path, e)
             sys.stderr.write(f'[FS] Failed to write log file {file_path}: {e}\n')
             return None
 
@@ -1475,11 +1543,13 @@ def _auto_smart_attack(companion, bssid: str, ssid: str = '', args=None) -> bool
 
     # ── Stage 1: Pixie Dust ───────────────────────────────────────────────
     _stage(1, 'Pixie Dust attack...')
+    logger.debug('Stage 1 — Pixie Dust attack starting: bssid=%s ssid=%s', bssid, ssid)
     result = companion.single_connection(
         bssid=bssid, ssid=ssid, pixiemode=True,
         showpixiecmd=pxcmd, pixieforce=pxforce, output_file=out_file,
         freq_mhz=_freq)
     if result and isinstance(result, dict):
+        logger.debug('Stage 1 — Pixie Dust succeeded: bssid=%s', bssid)
         return True
 
     # ── Stage 2: SSID-hint PINs ──────────────────────────────────────────
@@ -1525,9 +1595,12 @@ def _auto_smart_attack(companion, bssid: str, ssid: str = '', args=None) -> bool
 
     # ── Stage 4: Smart bruteforce ─────────────────────────────────────────
     _stage(4, 'Smart bruteforce  (worst-case ~11 000 attempts -- may take hours)...')
+    logger.debug('Stage 4 — Smart bruteforce starting: bssid=%s', bssid)
     print(f'{warn} WPS rate-limiting by the AP may extend this significantly.')
     companion.smart_bruteforce(bssid, delay=delay)
-    return companion.connection_status.status == 'GOT_PSK'
+    _bf_ok = companion.connection_status.status == 'GOT_PSK'
+    logger.debug('Stage 4 — Smart bruteforce finished: bssid=%s success=%s', bssid, _bf_ok)
+    return _bf_ok
 
 
 def isAndroid():
@@ -4630,6 +4703,7 @@ class Companion:
                 ))
             )
             if not _is_parsed_hexdump:
+                logger.debug('wpa_supplicant stderr: %s', line.rstrip())
                 sys.stderr.write(line + '\n')
 
         if line.startswith('WPS: '):
@@ -5235,6 +5309,7 @@ class Companion:
                 ask_location=True
             )
         except Exception as _fse:
+            logger.error('FireSoftLogger error (non-fatal): %s', _fse, exc_info=True)
             sys.stderr.write(f'[FS] FireSoftLogger error (non-fatal): {_fse}\n')
 
     def __saveResult(self, bssid, essid, wps_pin, wpa_psk):
@@ -7819,6 +7894,7 @@ def _restore_killed_processes() -> None:
 
 
 def die(msg):
+    logger.error('FATAL: %s', _strip_ansi(msg))
     sys.stderr.write(f'{red}[!]{reset} {msg}\n')
     sys.exit(1)
 
@@ -7928,6 +8004,8 @@ Example:
 
 # -- Entry point ------------------------------------------------------------------
 if __name__ == '__main__':
+    setup_logger()
+    logger.debug('FARHAN-Shot v%s starting — pid=%d', __version__, os.getpid())
     _verify_banner_integrity()
 
     import argparse
