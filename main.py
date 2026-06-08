@@ -546,6 +546,7 @@ _OUI_VENDOR = {
     'E8B4C8': 'Tenda', 'CC7DED': 'Tenda', '1040F3': 'Tenda',
     '2C4D54': 'Tenda', 'D0C7C0': 'Tenda', '7CA23E': 'Tenda',
     '48D539': 'Tenda', '78D3B5': 'Tenda', 'BC5141': 'Tenda',
+    '500FF5': 'Tenda',  # RTL8xxx reference design (EV-2009-02-06)
     # ZTE
     '28D18F': 'ZTE', '4C54B9': 'ZTE', '9C4B5F': 'ZTE',
     'BC3F8F': 'ZTE',  '48A4D2': 'ZTE', 'B4B362': 'ZTE',
@@ -1035,6 +1036,8 @@ _CHIPSET_MODE = {
     '000B2B': 3, '001CF0': 3, '2CC5D8': 3, '34DEA9': 3, '4CABF8': 3,
     '600ACB': 3, 'A8CA8B': 3, 'CC2D21': 3, '00E091': 3, '2C4D54': 3,
     '08E04D': 3, '1CBDB9': 3, 'FC4A96': 3, '5486BC': 3, 'F0B479': 3,
+    # Tenda RTL8xxx reference designs (RTL8186/RTL8196/RTL8881 family)
+    '500FF5': 3,  # 50:0F:F5 - Tenda RTL8xxx EV-2009-02-06
 }
 
 
@@ -1397,14 +1400,14 @@ def _print_health_check(interface: str = '') -> None:
         if sz is not None:
             print(_hrow(fname, ok_s, f'{sz:,} bytes  ({sz // 1024} KB)'))
         else:
-            print(_hrow(fname, warn_s, 'not found — reduced PIN database'))
+            print(_hrow(fname, warn_s, 'not found - reduced PIN database'))
     print(_section('SYSTEM'))
     nm = res['nm_running']
     print(_hrow('Distro',         ok_s,                   _distro + (' (Kali - recommended)' if _kali else '')))
     _py = f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}'
     print(_hrow('Python version', ok_s if sys.version_info >= (3, 6) else fail_s, _py))
     print(_hrow('NetworkManager', warn_s if nm else ok_s,
-                'running — use -k to stop it before attack' if nm else 'not running'))
+                'running - use -k to stop it before attack' if nm else 'not running'))
     if nm:
         _has_systemctl = bool(shutil.which('systemctl'))
         _stop_hint = 'sudo systemctl stop NetworkManager' if _has_systemctl else 'sudo nmcli networking off'
@@ -4037,8 +4040,8 @@ class RealTimeVulnAnalyzer:
         vendor_disp  = (r['vendor'] or 'Unknown vendor')[:38]
         chipset_disp = _chipset_names.get(r['chipset'], 'Unknown chipset') if r['chipset'] else 'OUI not in known-vulnerable chipset list'
         wps_disp     = r['wps_version'] + (' ⚠ OLDER / MORE VULNERABLE' if r['wps_version'] == '1.0' else ' (hardened)')
-        lock_disp    = (f'{YELLOW}YES — WPS lockout active{W}' if r['locked'] else f'{GREEN}No{W}')
-        wpa3_disp    = (f'{YELLOW}YES — reduces WPS reliability{W}' if r['wpa3'] else f'{GREEN}No{W}')
+        lock_disp    = (f'{YELLOW}YES - WPS lockout active{W}' if r['locked'] else f'{GREEN}No{W}')
+        wpa3_disp    = (f'{YELLOW}YES - reduces WPS reliability{W}' if r['wpa3'] else f'{GREEN}No{W}')
         sig_disp     = f'{r["signal"]} dBm  {_signal_bar(r["signal"])}'
 
         def _row(label: str, value: str) -> None:
@@ -5605,10 +5608,10 @@ class Companion:
                     _px_result    = None
                     for _px_try, _px_wait in enumerate(_PX_WAIT_SECS):
                         if _px_try == 0:
-                            print(f'{info} Pixie Dust PIN: {pixiedust_pin} — '
+                            print(f'{info} Pixie Dust PIN: {pixiedust_pin} - '
                                   f'waiting {_px_wait}s for AP rate-limit to clear...')
                         else:
-                            print(f'{warn} PIN verify attempt {_px_try + 1}/3 failed — '
+                            print(f'{warn} PIN verify attempt {_px_try + 1}/3 failed - '
                                   f'AP may still be rate-limiting; retrying in {_px_wait}s...')
                         time.sleep(_px_wait)
                         logger.debug('Pixie Dust PIN verify attempt %d/%d: bssid=%s pin=%s',
@@ -5622,7 +5625,7 @@ class Companion:
                         # If the AP is signalling WPS locked, back off harder
                         if getattr(self.connection_status, 'wps_locked', False):
                             _lock_extra = 30
-                            print(f'{warn} AP WPS locked after PIN attempt — '
+                            print(f'{warn} AP WPS locked after PIN attempt - '
                                   f'backing off {_lock_extra}s before next try...')
                             time.sleep(_lock_extra)
                     if _px_result:
@@ -5641,16 +5644,16 @@ class Companion:
                     else:
                         logger.error(
                             'Pixie Dust PIN found (%s) but all %d verify attempts '
-                            'failed for bssid=%s — AP may be filtering WPS or '
+                            'failed for bssid=%s - AP may be filtering WPS or '
                             'the cracked PIN is incorrect.',
                             pixiedust_pin, len(_PX_WAIT_SECS), bssid)
                         print(f'\n{warn} PIN found by pixiewps but AP rejected all '
                               f'{len(_PX_WAIT_SECS)} verify attempts.')
                         print(f'{info} Possible causes:')
-                        print(f'{info}   • AP WPS rate-limit / lockout still active '
+                        print(f'{info}   * AP WPS rate-limit / lockout still active '
                               f'(try --timeout 60 or wait longer)')
-                        print(f'{info}   • AP uses split-key WPS — run -B for full bruteforce')
-                        print(f'{info}   • Cracked PIN is wrong (stale nonce) — re-run -K for '
+                        print(f'{info}   * AP uses split-key WPS - run -B for full bruteforce')
+                        print(f'{info}   * Cracked PIN is wrong (stale nonce) - re-run -K for '
                               f'a fresh handshake')
                     return _px_result
 
@@ -5708,7 +5711,7 @@ class Companion:
                             return _res
                     print(f'{info} All {len(specific_pins)} vendor PINs exhausted.')
                 else:
-                    print(f'{info} No OUI-specific PIN algorithm found — running '
+                    print(f'{info} No OUI-specific PIN algorithm found - running '
                           f'real-time vulnerability scan for next steps...')
                     try:
                         _fb_rva = RealTimeVulnAnalyzer()
@@ -6383,7 +6386,7 @@ class WiFiScanner:
                     print(f'{warn} iw scan timed out (attempt {_scan_attempt}/{_max_scan_retries}), retrying...')
                     time.sleep(2)
                 else:
-                    print(f'{warn} iw scan timed out after {_max_scan_retries} attempts — check interface and driver')
+                    print(f'{warn} iw scan timed out after {_max_scan_retries} attempts - check interface and driver')
                     return False
         networks = []
 
@@ -7028,11 +7031,11 @@ class RFKill:
                     print(f'{warn} rfkill unblock attempt {attempt} failed, retrying...')
                     time.sleep(1)
             except FileNotFoundError:
-                print(f'{warn} rfkill binary not found — trying sysfs fallback...')
+                print(f'{warn} rfkill binary not found - trying sysfs fallback...')
                 if RFKill._sysfs_unblock_wifi():
                     print(f'{ok} RF-Kill unblocked via sysfs')
                     return True
-                print(f'{err} sysfs unblock also failed — interface may stay blocked')
+                print(f'{err} sysfs unblock also failed - interface may stay blocked')
                 return False
             except Exception as e:
                 print(f'{err} Error disabling RF-Kill (attempt {attempt}): {e}')
