@@ -6118,7 +6118,7 @@ class WiFiScanner:
         return cls._MATCHERS
 
     def __init__(self, interface: str, vuln_list=None, channel_filter=None,
-                 min_rssi=-90, prefer_close=False, wps1_only=False,
+                 min_rssi=None, prefer_close=False, wps1_only=False,
                  scan_retries=3, no_retry=False):
         self.interface      = interface
         self.vuln_list      = vuln_list
@@ -6358,6 +6358,7 @@ class WiFiScanner:
 
         for line in lines:
             if line.startswith('command failed:'):
+                print(f'{err} Error: {line}')
                 return False
             line = line.strip('\t')
             for regexp, handler in matchers.items():
@@ -6420,18 +6421,18 @@ class WiFiScanner:
 
         self._print_network_table(networks)
 
-        while True:
+        while 1:
             try:
-                networkNo = input(f'\n{ask} Select target (press Enter to refresh): ')
+                networkNo = input(f'{ask} Select target (press Enter to refresh): ')
                 if networkNo.lower() in ('r', '0', ''):
                     return self.prompt_network()
-                elif int(networkNo) in networks:
+                elif int(networkNo) in networks.keys():
                     net = networks[int(networkNo)]
                     return net['BSSID'], net.get('ESSID', ''), net.get('Freq', 0)
                 else:
                     raise IndexError
-            except (ValueError, IndexError):
-                print(f'{err} Invalid selection')
+            except Exception:
+                print(f'{err} Invalid number')
 
     def _print_network_table(self, network_list: Dict):
         """Print the classic FARHAN-Shot network scan table."""
@@ -7935,8 +7936,8 @@ if __name__ == '__main__':
                         help='Filter scan to a specific channel')
     parser.add_argument('-r', '--reverse-scan', action='store_true',
                         help='Reverse order of network list')
-    parser.add_argument('--min-rssi',      type=int, default=-90, metavar='<dBm>',
-                        help='Hide networks weaker than this RSSI level in dBm [-90]')
+    parser.add_argument('--min-rssi',      type=int, default=None, metavar='<dBm>',
+                        help='Hide networks weaker than this RSSI level in dBm (disabled by default)')
     parser.add_argument('--prefer-close',  action='store_true',
                         help='Sort scan results by signal strength, strongest (nearest) first')
     # Output
@@ -8234,7 +8235,7 @@ if __name__ == '__main__':
             pass
         scanner = WiFiScanner(args.interface, vuln_list,
                               channel_filter=getattr(args, 'channel', None),
-                              min_rssi=getattr(args, 'min_rssi', -90),
+                              min_rssi=getattr(args, 'min_rssi', None),
                               prefer_close=getattr(args, 'prefer_close', False),
                               wps1_only=getattr(args, 'wps1_only', False),
                               scan_retries=getattr(args, 'scan_retries', 3),
@@ -8268,7 +8269,7 @@ if __name__ == '__main__':
                         pass
                     scanner = WiFiScanner(args.interface, vuln_list,
                                           channel_filter=getattr(args, 'channel', None),
-                                          min_rssi=getattr(args, 'min_rssi', -90),
+                                          min_rssi=getattr(args, 'min_rssi', None),
                                           prefer_close=getattr(args, 'prefer_close', False),
                                           wps1_only=getattr(args, 'wps1_only', False),
                                           scan_retries=getattr(args, 'scan_retries', 3),
