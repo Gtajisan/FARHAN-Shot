@@ -6415,6 +6415,7 @@ class WiFiScanner:
 
         networks = self.iw_scanner()
         if not networks:
+            print(f'{err} No WPS networks found.')
             return
 
         self._print_network_table(networks)
