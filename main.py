@@ -5477,7 +5477,7 @@ class Companion:
                 except FileNotFoundError:
                     pin = self.generator.getLikely(bssid) or '12345670'
             elif not pbc_mode:
-                pin = self.__prompt_wpspin(bssid) or '12345670'
+                pin = self.generator.getLikely(bssid) or '12345670'
 
         self._current_bssid = bssid or ''
 
@@ -8288,25 +8288,23 @@ if __name__ == '__main__':
                             continue
 
                 if args.bssid:
-                    # -- Real-time vulnerability analysis (always runs) -----------
-                    _rva_vuln_list: list = []
-                    try:
-                        with open(args.vuln_list, 'r', encoding='utf-8') as _rva_f:
-                            _rva_vuln_list = _rva_f.read().splitlines()
-                    except (FileNotFoundError, AttributeError):
-                        pass
-                    try:
-                        _rva = RealTimeVulnAnalyzer(vuln_list=_rva_vuln_list)
-                        _rva.analyze_and_display(
-                            bssid       = args.bssid,
-                            ssid        = getattr(args, 'ssid', '') or '',
-                            interface   = getattr(args, 'interface', '') or '',
-                        )
-                    except Exception as _rva_err:
-                        print(f'{warn} Vulnerability analysis error: {_rva_err}')
-
-                    # -- Optional pre-attack analysis -----------------------------
+                    # -- Optional pre-attack analysis (--advanced-recon / --detect-weak-algo)
                     if getattr(args, 'advanced_recon', False):
+                        _rva_vuln_list: list = []
+                        try:
+                            with open(args.vuln_list, 'r', encoding='utf-8') as _rva_f:
+                                _rva_vuln_list = _rva_f.read().splitlines()
+                        except (FileNotFoundError, AttributeError):
+                            pass
+                        try:
+                            _rva = RealTimeVulnAnalyzer(vuln_list=_rva_vuln_list)
+                            _rva.analyze_and_display(
+                                bssid     = args.bssid,
+                                ssid      = getattr(args, 'ssid', '') or '',
+                                interface = getattr(args, 'interface', '') or '',
+                            )
+                        except Exception as _rva_err:
+                            print(f'{warn} Vulnerability analysis error: {_rva_err}')
                         recon = AdvancedNetworkRecon(args.interface)
                         recon.print_recon_summary(args.bssid)
 
