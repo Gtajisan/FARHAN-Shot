@@ -906,141 +906,6 @@ def _ssid_pin_hint(ssid: str) -> List[str]:
     return result[:6]
 
 
-def _print_startup_panel(interface: str = '', args=None, csv_path: str = '') -> None:
-    """Print a rich informational panel immediately after the banner.
-
-    Shows Python/OS environment, interface identity, tool availability,
-    PIN algorithm count, OUI vendor count, loaded data files, and the
-    active attack mode -- giving the operator an immediate situational
-    overview before any scan or attack begins.
-    """
-    import platform
-    W = 72  # inner content width (between border pipes)
-
-    bc = cyan  if _USE_COLOR else ''
-    lc = yellow if _USE_COLOR else ''
-    vc = green  if _USE_COLOR else ''
-    wc = white  if _USE_COLOR else ''
-    r  = reset  if _USE_COLOR else ''
-
-    ok_s  = f'{green}[ok]{r}' if _USE_COLOR else '[ok]'
-    mis_s = f'{red}[no]{r}'  if _USE_COLOR else '[no]'
-
-    def _pad(text: str) -> str:
-        """Pad text to W chars using visible-length (strips ANSI for width)."""
-        visible = len(_strip_ansi(text))
-        pad     = max(0, W - visible)
-        return text + ' ' * pad
-
-    def _row(text: str = '') -> str:
-        return f'{bc}|{r} {_pad(text)} {bc}|{r}'
-
-    def _sep() -> str:
-        return f'{bc}+{"=" * (W + 2)}+{r}'
-
-    # -- System info -------------------------------------------------------
-    py_ver   = platform.python_version()
-    sys_name = f'{platform.system()} {platform.machine()}'
-    kern     = platform.release()[:28]
-
-    # -- Interface info ----------------------------------------------------
-    iface_mac    = ''
-    iface_driver = ''
-    if interface:
-        try:
-            mp = f'/sys/class/net/{interface}/address'
-            if os.path.exists(mp):
-                with open(mp) as f:
-                    iface_mac = f.read().strip().upper()
-        except Exception:
-            pass
-        try:
-            dl = f'/sys/class/net/{interface}/device/driver'
-            if os.path.exists(dl):
-                iface_driver = os.path.basename(os.readlink(dl))
-        except Exception:
-            pass
-
-    # -- Tool checks -------------------------------------------------------
-    def _has(cmd):
-        return bool(shutil.which(cmd))
-
-    def _ver(cmd, arg='--version'):
-        try:
-            out = subprocess.run([cmd, arg], capture_output=True,
-                                 text=True, timeout=3)
-            first = (out.stdout or out.stderr or '').splitlines()
-            return first[0][:32].strip() if first else cmd
-        except Exception:
-            return ''
-
-    pxps_ver = _ver('pixiewps')
-    wpas_ver = _ver('wpa_supplicant')
-    iw_ok    = _has('iw')
-
-    pxps_s = f'{ok_s} {pxps_ver[:24]}' if pxps_ver else f'{mis_s} pixiewps (not found)'
-    wpas_s = f'{ok_s} wpa_supplicant'   if wpas_ver else f'{mis_s} wpa_supplicant (not found)'
-    iw_s   = f'{ok_s} iw'               if iw_ok    else f'{mis_s} iw (not found)'
-    hcat_s = f'{ok_s} hashcat'          if _has('hashcat') else f'{yellow}(opt){r} hashcat'
-
-    # -- DB counts ---------------------------------------------------------
-    algo_count = sum(1 for a in dir(WPSpin)
-                     if a.startswith('pin') and callable(getattr(WPSpin, a, None)))
-    oui_count  = len(_OUI_VENDOR)
-    csv_lines  = 0
-    if csv_path and os.path.isfile(csv_path):
-        try:
-            with open(csv_path, 'rb') as f:
-                csv_lines = sum(1 for _ in f)
-        except Exception:
-            pass
-    csv_s = f'{csv_lines} entries' if csv_lines else 'not found'
-
-    # -- Attack mode -------------------------------------------------------
-    mode_parts = []
-    if args:
-        if getattr(args, 'pixie_dust',  False): mode_parts.append('Pixie Dust (-K)')
-        if getattr(args, 'bruteforce',  False): mode_parts.append('Bruteforce (-B)')
-        if getattr(args, 'pbc',         False): mode_parts.append('PBC')
-        if getattr(args, 'scan_only',   False): mode_parts.append('Scan Only')
-        if getattr(args, 'wordlist',    None):  mode_parts.append('Wordlist')
-    mode_s = ' + '.join(mode_parts) if mode_parts else 'interactive'
-    now_s  = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-
-    # -- Build panel -------------------------------------------------------
-    top    = f'{bc}+{"=" * (W + 2)}+{r}'
-    bottom = f'{bc}+{"=" * (W + 2)}+{r}'
-
-    row_sys   = (f'{lc}Python{r}: {vc}{py_ver}{r}  '
-                 f'{lc}OS{r}: {vc}{sys_name}{r}  '
-                 f'{lc}Kernel{r}: {vc}{kern}{r}  '
-                 f'{lc}v{r}{wc}{__version__}{r}')
-    row_iface = (f'{lc}Interface{r}: {vc}{interface or "?":<8}{r}  '
-                 f'{lc}MAC{r}: {vc}{iface_mac or "unknown":<17}{r}  '
-                 f'{lc}Driver{r}: {vc}{iface_driver or "?"}{r}')
-    row_db    = (f'{lc}PIN Algos{r}: {vc}{algo_count}{r}  '
-                 f'{lc}OUI Vendors{r}: {vc}{oui_count}{r}  '
-                 f'{lc}pins.csv{r}: {vc}{csv_s}{r}')
-    row_tools = f'{pxps_s}   {wpas_s}   {iw_s}   {hcat_s}'
-    row_mode  = (f'{lc}Mode{r}: {wc}{mode_s}{r}  '
-                 f'{lc}Started{r}: {vc}{now_s}{r}')
-
-    lines = [
-        '',
-        top,
-        _row(row_sys),
-        _row(row_iface),
-        _row(row_db),
-        _sep(),
-        _row(row_tools),
-        _sep(),
-        _row(row_mode),
-        bottom,
-        '',
-    ]
-    print('\n'.join(lines))
-
-
 # -- Chipset -> optimal pixiewps mode map ----------------------------------------
 _CHIPSET_MODE = {
     # Ralink RT2860/RT3070/RT5350 / MediaTek
@@ -6554,10 +6419,6 @@ class WiFiScanner:
     def prompt_network(self) -> Tuple[str, str, int]:
         os.system('clear')
         print(_load_banner())
-        _print_startup_panel(
-            interface=self.interface,
-            csv_path=os.path.join(os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
-        )
 
         networks = self.iw_scanner()
         if not networks:
@@ -8535,11 +8396,6 @@ if __name__ == '__main__':
                               no_retry=getattr(args, 'no_retry', False))
         os.system('clear')
         print(_load_banner())
-        _print_startup_panel(
-            interface=args.interface,
-            args=args,
-            csv_path=os.path.join(os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
-        )
         scanner.scan_only()
         sys.exit(0)
 
