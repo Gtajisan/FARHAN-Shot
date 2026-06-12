@@ -6415,8 +6415,7 @@ class WiFiScanner:
 
         networks = self.iw_scanner()
         if not networks:
-            time.sleep(3)
-            return self.prompt_network()
+            return
 
         self._print_network_table(networks)
 
@@ -6448,22 +6447,15 @@ class WiFiScanner:
                 return '{}{}\033[00m'.format(_map[color], text)
             return text
 
-        def _is_vuln(network):
-            model_info = ' '.join([
-                network.get('Model', ''),
-                network.get('Model number', ''),
-                network.get('Device name', ''),
-                network.get('Manufacturer', ''),
-            ]).lower()
-            return any(v.strip().lower() in model_info for v in self.vuln_list if v.strip())
-
-        print('Network marks: {} | {} | {}'.format(
-            _colored('Possibly vulnerable', 'green'),
-            _colored('WPS locked', 'red'),
-            _colored('Already stored', 'yellow'),
-        ))
+        if self.vuln_list:
+            print('Network marks: {1} {0} {2} {0} {3}'.format(
+                '|',
+                _colored('Possibly vulnerable', 'green'),
+                _colored('WPS locked', 'red'),
+                _colored('Already stored', 'yellow'),
+            ))
         print('Networks list:')
-        print('{:<5} {:<17}  {:<26} {:<9} {:<5} {:<28} {}'.format(
+        print('{:<4} {:<18} {:<25} {:<8} {:<4} {:<27} {:<}'.format(
             '#', 'BSSID', 'ESSID', 'Sec.', 'PWR', 'WSC device name', 'WSC model'))
 
         items = list(network_list.items())
@@ -6471,24 +6463,21 @@ class WiFiScanner:
             items = items[::-1]
 
         for n, network in items:
-            number     = '{:<5}'.format(str(n) + '|')
-            bssid      = network['BSSID']
-            essid      = network['ESSID'][:26]
-            sec        = network['Security type'][:9]
-            level      = str(network['Level'])
-            dev_name   = network.get('Device name', '')[:28]
-            model_str  = '{} {}'.format(
-                network.get('Model', ''), network.get('Model number', '')).strip()
+            number    = f'{n}| '
+            model     = '{} {}'.format(network.get('Model', ''), network.get('Model number', ''))
+            essid     = network['ESSID'][:25]
+            dev_name  = network.get('Device name', '')[:27]
+            line = '{:<4} {:<18} {:<25} {:<8} {:<4} {:<27} {:<}'.format(
+                number, network['BSSID'], essid,
+                network['Security type'], network['Level'],
+                dev_name, model)
 
-            line = '{} {:<17}  {:<26} {:<9} {:<5} {:<28} {}'.format(
-                number, bssid, essid, sec, level, dev_name, model_str)
-
-            _net_bssid = bssid.upper()
+            _net_bssid = network['BSSID'].upper()
             if ((_net_bssid, network['ESSID']) in self.stored) or (_net_bssid in _stored_bssids):
                 print(_colored(line, 'yellow'))
             elif network['WPS locked']:
                 print(_colored(line, 'red'))
-            elif _is_vuln(network):
+            elif self.vuln_list and (model in self.vuln_list):
                 print(_colored(line, 'green'))
             else:
                 print(line)
