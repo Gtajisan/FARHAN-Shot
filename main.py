@@ -6435,7 +6435,7 @@ class WiFiScanner:
 
         while True:
             try:
-                networkNo = input(f'\n{ask} Select target number (Enter/r = refresh): ')
+                networkNo = input(f'\n{ask} Select target (press Enter to refresh): ')
                 if networkNo.lower() in ('r', '0', ''):
                     return self.prompt_network()
                 elif int(networkNo) in networks:
@@ -6447,186 +6447,64 @@ class WiFiScanner:
                 print(f'{err} Invalid selection')
 
     def _print_network_table(self, network_list: Dict):
-        """Print a formatted and color-coded scan table.
+        """Print the classic FARHAN-Shot network scan table."""
 
-        Automatically switches to a compact single-column layout when the
-        terminal is narrower than 110 characters (e.g. a phone screen in
-        Termux) so that no row ever wraps and all key info stays visible.
-        """
-
-        # Reload from disk so targets cracked in this session show as yellow
-        # without requiring the user to restart the tool.
         self.stored = self._load_stored_set()
-
-        # Build a BSSID-only set as a fallback for same-SSID collisions
         _stored_bssids: set = {b for b, _ in self.stored}
 
-        def truncate(s, length, postfix='...'):
-            if len(s) > length:
-                return s[:length - len(postfix)] + postfix
-            return s
-
-        def colored(text, color=None):
+        def _colored(text, color=None):
             _map = {
                 'green':  '\033[92m', 'red':    '\033[91m',
-                'yellow': '\033[93m', 'cyan':   '\033[96m',
-                'white':  '\033[97m',
+                'yellow': '\033[93m',
             }
             if _USE_COLOR and color and color in _map:
                 return '{}{}\033[00m'.format(_map[color], text)
             return text
 
-        # Detect terminal width -- fall back to 80 if unavailable (common on phones)
-        try:
-            _term_cols = os.get_terminal_size().columns
-        except OSError:
-            _term_cols = 80
-        _compact = _term_cols < 110
+        def _is_vuln(network):
+            model_info = ' '.join([
+                network.get('Model', ''),
+                network.get('Model number', ''),
+                network.get('Device name', ''),
+                network.get('Manufacturer', ''),
+            ]).lower()
+            return any(v.strip().lower() in model_info for v in self.vuln_list if v.strip())
 
-        # -- Legend ----------------------------------------------------------
-        if _compact:
-            print('\n{} {} {} {} WPS1.0(!)=vulnerable WPS2.0=harder'.format(
-                colored('HIGH', 'green'), colored('LOCK/WPA3', 'red'),
-                colored('DONE', 'yellow'), colored('MED', 'cyan'),
-            ))
-        else:
-            print('\nLegend: {} {} {} {} {}  |  WPS1.0(!) = highly vulnerable  WPS2.0 = harder  [LOCK] = locked'.format(
-                colored('HIGH vuln probability', 'green'),
-                colored('WPS locked / WPA3(TM)',   'red'),
-                colored('Already cracked',      'yellow'),
-                colored('MED  vuln probability', 'cyan'),
-                'LOW  / unknown vuln',
-            ))
-
-        sep_w = min(_term_cols, 125)
-
-        if _compact:
-            # Narrow header: #  BSSID  ESSID  Sec  PWR  Vuln
-            print('{:<3} {:<17} {:<14} {:<8} {:<4} {}'.format(
-                '#', 'BSSID', 'ESSID', 'Sec', 'dBm', 'Vuln'))
-        else:
-            print('{:<4} {:<18} {:<26} {:<11} {:<9} {:<6} {:<7} {:<10} {:<9} {:<}'.format(
-                '#', 'BSSID', 'ESSID', 'Security', 'Ch/Band', 'Signal', 'Sig',
-                'Dist/SNR', 'VulnProb', 'Vendor / Model'))
-        print('-' * sep_w)
+        print('Network marks: {} | {} | {}'.format(
+            _colored('Possibly vulnerable', 'green'),
+            _colored('WPS locked', 'red'),
+            _colored('Already stored', 'yellow'),
+        ))
+        print('Networks list:')
+        print('{:<5} {:<17}  {:<26} {:<9} {:<5} {:<28} {}'.format(
+            '#', 'BSSID', 'ESSID', 'Sec.', 'PWR', 'WSC device name', 'WSC model'))
 
         items = list(network_list.items())
         if getattr(globals().get('args'), 'reverse_scan', False):
             items = items[::-1]
 
-        # Create a single WPSVulnEngine instance for the whole table --
-        # WPSpin() construction is expensive; one per scan, not one per row.
-        _ve = WPSVulnEngine()
-
         for n, network in items:
-            number    = f'{n}|'
-            model_str = '{} {}'.format(network['Model'], network['Model number']).strip()
+            number     = '{:<5}'.format(str(n) + '|')
+            bssid      = network['BSSID']
+            essid      = network['ESSID'][:26]
+            sec        = network['Security type'][:9]
+            level      = str(network['Level'])
+            dev_name   = network.get('Device name', '')[:28]
+            model_str  = '{} {}'.format(
+                network.get('Model', ''), network.get('Model number', '')).strip()
 
-            # SSID-hint detection -- mark with [H] if pattern found
-            ssid_raw   = network['ESSID']
-            ssid_hints = _ssid_pin_hint(ssid_raw)
-            hint_tag   = '[H]' if ssid_hints else ''
+            line = '{} {:<17}  {:<26} {:<9} {:<5} {:<28} {}'.format(
+                number, bssid, essid, sec, level, dev_name, model_str)
 
-            ch_band   = 'ch{} {}'.format(network['Channel'], network['Band']) if network['Channel'] else '?'
-            vendor    = network['Manufacturer'] or _get_vendor(network['BSSID'])
-            vm        = (vendor + ' ' + model_str).strip() or truncate(network['Device name'], 40)
-
-            wps_tag = ''
-            if network['WPS']:
-                if network['WPS2']:
-                    wps_tag = '[WPS2.0]'
-                else:
-                    wps_tag = '[WPS1.0\u26a0]'
-            if network['WPA3']:
-                wps_tag += '[WPA3\u2122]'
-            if network.get('WPS locked'):
-                wps_tag += '[LOCK]'
-
-            sig_bar   = _signal_bar(network['Level'])
-            sec_field = network['Security type'] + wps_tag
-            dist_snr  = '{} {}'.format(
-                _rssi_to_distance_label(network['Level']),
-                _snr_label(network['Level']))
-
-            # -- Unified vulnerability scoring via WPSVulnEngine -------
-            _vr  = _ve.score(
-                bssid       = network['BSSID'],
-                ssid        = ssid_raw,
-                model       = model_str,
-                wps_version = '1.0' if (network['WPS'] and not network['WPS2'])
-                              else '2.0',
-                locked      = bool(network['WPS locked']),
-                wpa3        = bool(network.get('WPA3')),
-                vuln_list   = self.vuln_list,
-            )
-            pd_score    = _vr.pd_score
-            bf_score    = _vr.bf_score
-            vuln_score  = _vr.vuln_score
-            attack_type = _vr.attack_type
-
-            if vuln_score >= 70:
-                vp_str = colored(
-                    f'H{vuln_score:>2}%{attack_type}' if _compact
-                    else f'HIGH{vuln_score:>2}% [{attack_type}]', 'green')
-            elif vuln_score >= 35:
-                vp_str = colored(
-                    f'M{vuln_score:>2}%{attack_type}' if _compact
-                    else f'MED {vuln_score:>2}% [{attack_type}]', 'yellow')
-            elif vuln_score > 0:
-                vp_str = colored(
-                    f'L{vuln_score:>2}%{attack_type}' if _compact
-                    else f'LOW {vuln_score:>2}% [{attack_type}]', 'red')
-            else:
-                vp_str = '?  ' if _compact else 'UNKN        '
-
-            if _compact:
-                # Compact row: fit in ~80 cols -- no signal bar, no dist/SNR, no vendor
-                essid_c  = truncate(ssid_raw, 13) + (hint_tag or '')
-                sec_c    = truncate(sec_field, 8)
-                line = '{:<3} {:<17} {:<14} {:<8} {:<4} {}'.format(
-                    number, network['BSSID'], essid_c,
-                    sec_c, str(network['Level']), vp_str)
-                # Second line: model/vendor info (indented, only if present)
-                model_c  = truncate(vm, _term_cols - 6) if vm else ''
-                if model_c:
-                    line += '\n   ' + colored(model_c, 'white' if _USE_COLOR else None)
-            else:
-                essid    = truncate(ssid_raw, 22) + hint_tag
-                line = '{:<4} {:<18} {:<26} {:<11} {:<9} {:<6} {} {:<12} {:<9} {:<}'.format(
-                    number, network['BSSID'], essid,
-                    sec_field, ch_band, network['Level'],
-                    sig_bar, dist_snr, vp_str, truncate(vm, 28))
-
-            color_key = None
-            # BUG FIX: check (BSSID, ESSID) pair first; fall back to BSSID-only
-            # so targets cracked under a different ESSID variant still show yellow.
-            _net_bssid = network['BSSID'].upper()
-            if (((_net_bssid, network['ESSID']) in self.stored)
-                    or (_net_bssid in _stored_bssids)):
-                color_key = 'yellow'
-            elif network['WPS locked'] or network['WPA3']:
-                color_key = 'red'
-            elif vuln_score >= 70:
-                color_key = 'green'
-            elif vuln_score >= 35:
-                color_key = 'cyan'
-
-            if color_key and not _compact:
-                # In full mode apply color to whole row
-                print(colored(line, color_key))
-            elif color_key and _compact:
-                # In compact mode color only the first line; model line already colored
-                first, *rest = line.split('\n', 1)
-                print(colored(first, color_key))
-                if rest:
-                    print(rest[0])
+            _net_bssid = bssid.upper()
+            if ((_net_bssid, network['ESSID']) in self.stored) or (_net_bssid in _stored_bssids):
+                print(_colored(line, 'yellow'))
+            elif network['WPS locked']:
+                print(_colored(line, 'red'))
+            elif _is_vuln(network):
+                print(_colored(line, 'green'))
             else:
                 print(line)
-
-        print('-' * sep_w)
-        hints_total = sum(1 for _, n in items if _ssid_pin_hint(n['ESSID']))
-        print(f'{info} Total WPS networks: {len(network_list)}'
-              + (f'  |  [H] SSID-hint targets: {hints_total}' if hints_total else ''))
 
     def scan_only(self):
         """Scan and print results without prompting for a target."""
@@ -8257,9 +8135,6 @@ if __name__ == '__main__':
     # --termux: print brief Termux info and continue (does not exit)
     if getattr(args, 'termux', False):
         TermuxCompat.print_termux_info()
-
-    # Always print FireSoft OS/masking status line at startup
-    _firesoft_print_system_info()
 
     # On Termux: auto-run a quick (non-verbose) dependency check and warn
     if TermuxCompat.is_termux():
