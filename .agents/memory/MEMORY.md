@@ -1,3 +1,0 @@
-- [Mojibake fix approach](mojibake-fix.md) — cp1252 mojibake (â€", â€¦ etc.) needs separate replacement table from Latin-1; both must be in _clean_output() before Unicode normalization.
-- [Pixie Dust drain window](pixiedust-drain.md) — drain after WSC_NACK/WPS_FAIL must be at least 1.5s (was 0.5s) or late E-S1/E-S2 fields are dropped on slow kernels.
-- [wpa_supplicant WPS config](wpas-wps-config.md) — pmf=0 + bgscan="" + passive_scan=0 needed for maximum WPS compatibility across chipsets; must be set in both initial config and restart path.
