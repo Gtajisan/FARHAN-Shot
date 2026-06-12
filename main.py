@@ -1533,8 +1533,6 @@ class AndroidNetwork:
             print(f"{err} Error retrieving scan state: {e}")
 
     def disableWifi(self, force_disable=False, whisper=False):
-        if not whisper:
-            print(f'{info} Android: disabling Wi-Fi')
         try:
             subprocess.run(['cmd', 'wifi', 'set-wifi-enabled', 'disabled'], check=True)
             if self.ENABLED_SCANNING == 1 or force_disable:
@@ -6325,18 +6323,14 @@ class WiFiScanner:
                                       timeout=35)
                 _out = proc.stdout or ''
                 if 'command failed' in _out and _scan_attempt < _max_scan_retries:
-                    _errmsg = _out.strip().splitlines()[0] if _out.strip() else 'unknown error'
-                    print(f'{warn} iw scan attempt {_scan_attempt} failed ({_errmsg}), retrying...')
                     time.sleep(1.5 * _scan_attempt)
                     continue
                 lines = _out.splitlines()
                 break
             except subprocess.TimeoutExpired:
                 if _scan_attempt < _max_scan_retries:
-                    print(f'{warn} iw scan timed out (attempt {_scan_attempt}/{_max_scan_retries}), retrying...')
                     time.sleep(2)
                 else:
-                    print(f'{warn} iw scan timed out after {_max_scan_retries} attempts - check interface and driver')
                     return False
         networks = []
 
@@ -6364,7 +6358,6 @@ class WiFiScanner:
 
         for line in lines:
             if line.startswith('command failed:'):
-                print(f'{err} iw scan error: {line}')
                 return False
             line = line.strip('\t')
             for regexp, handler in matchers.items():
@@ -6422,13 +6415,7 @@ class WiFiScanner:
 
         networks = self.iw_scanner()
         if not networks:
-            print(f'{err} No WPS networks found.')
-            print(f'{info} Tips: toggle Wi-Fi off/on, enable hotspot, check location is on.')
-            for i in range(4, -1, -1):
-                sys.stdout.write(f'\r{info} Re-scanning in [{i+1}]s...  ')
-                sys.stdout.flush()
-                time.sleep(1)
-            print()
+            time.sleep(3)
             return self.prompt_network()
 
         self._print_network_table(networks)
@@ -7760,17 +7747,15 @@ def _kill_interfering_processes() -> dict:
         try:
             os.kill(_pid, _signal.SIGTERM)
             killed[str(_pid)] = _cmd
-            _name = _cmd.split()[0] if _cmd else str(_pid)
-            print(f'{ok} Stopped interfering process [{_pid}]: {_name}')
-        except (ProcessLookupError, PermissionError) as _e:
-            print(f'{warn} Could not stop PID {_pid}: {_e}')
+        except (ProcessLookupError, PermissionError):
+            pass
 
     if killed:
         try:
             with open(_KILLED_PROCS_FILE, 'w') as _jf:
                 json.dump(killed, _jf)
-        except Exception as _e:
-            print(f'{warn} Could not save killed-process list: {_e}')
+        except Exception:
+            pass
     return killed
 
 
@@ -8237,15 +8222,10 @@ if __name__ == '__main__':
     if getattr(args, 'handle_rfkill', False):
         print(f'{info} Attempting to unblock RF-Kill...')
         RFKill.disable_rfkill(args.interface)
-    elif RFKill.is_blocked():
-        print(f'{warn} RF-Kill is blocking WiFi! Use --handle-rfkill to auto-unblock.')
-
     if getattr(args, 'kill', False):
-        print(f'{info} Killing interfering wireless processes...')
         _kill_interfering_processes()
         if getattr(args, 'restore_procs', False):
             atexit.register(_restore_killed_processes)
-            print(f'{info} Killed processes will be restored on exit (--restore-procs)')
 
     if getattr(args, 'use_nm', False):
         if NetworkManager.is_available():
@@ -8303,8 +8283,6 @@ if __name__ == '__main__':
                                           wps1_only=getattr(args, 'wps1_only', False),
                                           scan_retries=getattr(args, 'scan_retries', 3),
                                           no_retry=getattr(args, 'no_retry', False))
-                    if not args.loop:
-                        print(f'{info} No BSSID specified -- scanning for WPS networks...')
                     network_info = scanner.prompt_network()
                     if network_info:
                         args.bssid     = network_info[0]
