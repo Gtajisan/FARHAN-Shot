@@ -8253,6 +8253,7 @@ if __name__ == '__main__':
             if isAndroid() and not _dont_touch:
                 android_network.storeAlwaysScanState()
                 android_network.disableWifi()
+                ifaceUp(args.interface)
 
             if args.pbc:
                 companion = Companion(args.interface, args.write, print_debug=args.verbose,
