@@ -7943,14 +7943,7 @@ if __name__ == '__main__':
         wmtWifi_device.write_text("1")
 
     if not ifaceUp(args.interface):
-        die('Failed to bring up interface "{}"\n'
-            'Check the name is correct or run: ip link set {} up'.format(
-                args.interface, args.interface))
-
-    if _check_nm_running():
-        print(f'{warn} NetworkManager is running and may interfere with wpa_supplicant.')
-        print(f'{info} Suppress with: sudo systemctl stop NetworkManager')
-        print()
+        die('Unable to up interface "{}"'.format(args.interface))
 
     # -- Health-check mode (--health exits immediately after diagnostics) ----------
     if getattr(args, 'health', False):
@@ -7965,18 +7958,15 @@ if __name__ == '__main__':
         try:
             _rd_parts = args.recurring_delay.split(':')
             _recurring_delay_parsed = (int(_rd_parts[0]), float(_rd_parts[1]))
-            print(f'{info} Recurring delay: every {_rd_parts[0]} attempts, sleep {_rd_parts[1]}s')
         except (IndexError, ValueError):
-            print(f'{warn} Invalid --recurring-delay format. Expected n:s (e.g. 10:5)')
+            pass
 
     # -- Apply --null-pin: override pin to 00000000 before any attack starts -------
     if getattr(args, 'null_pin', False):
-        print(f'{info} --null-pin: using PIN 00000000 (null-pin attack)')
         args.pin = '00000000'
 
     # -- Apply --empty-pin: try blank PIN string (some routers accept it) ---------
     if getattr(args, 'empty_pin', False):
-        print(f'{info} --empty-pin: also testing blank/empty PIN (router-specific)')
         if not args.pin:
             args.pin = ''
 
@@ -7998,21 +7988,15 @@ if __name__ == '__main__':
 
     # -- --show-rfkill: display RF-Kill status and exit ---------------------------
     if getattr(args, 'show_rfkill', False):
-        print(f'{info} Checking RF-Kill status...')
         status = RFKill.check_rfkill_status()
         if status:
             print(status)
-        else:
-            print(f'{warn} Could not determine RF-Kill status (rfkill not found or no wifi devices)')
         if RFKill.is_blocked():
-            print(f'{warn} WiFi is RF-Kill BLOCKED. Run: rfkill unblock wifi   (or use --handle-rfkill)')
-        else:
-            print(f'{ok} WiFi RF-Kill is clear (not blocked)')
+            print(f'{warn} WiFi is RF-Kill BLOCKED. Run: rfkill unblock wifi')
         sys.exit(0)
 
     # -- Optional pre-attack steps ------------------------------------------------
     if getattr(args, 'handle_rfkill', False):
-        print(f'{info} Attempting to unblock RF-Kill...')
         RFKill.disable_rfkill(args.interface)
     if getattr(args, 'kill', False):
         _kill_interfering_processes()
@@ -8076,6 +8060,8 @@ if __name__ == '__main__':
                                           wps1_only=getattr(args, 'wps1_only', False),
                                           scan_retries=getattr(args, 'scan_retries', 3),
                                           no_retry=getattr(args, 'no_retry', False))
+                    if not args.loop:
+                        print(f'{info} BSSID not specified (--bssid) — scanning for available networks')
                     network_info = scanner.prompt_network()
                     if network_info:
                         args.bssid     = network_info[0]
@@ -8236,13 +8222,13 @@ if __name__ == '__main__':
 
         except KeyboardInterrupt:
             if args.loop:
-                if input(f"\n{ask} Exit? [N/y] ").lower() == 'y':
-                    print(f"\n{info} Exiting...")
+                if input(f"\n{ask} Exit the script (otherwise continue to AP scan)? [N/y] ").lower() == 'y':
+                    print(f"{info} Aborting…")
                     break
                 else:
                     args.bssid = None
             else:
-                print(f"\n{info} Aborted.")
+                print(f"\n{info} Aborting…")
                 break
         finally:
             if isAndroid() and not _dont_touch:
