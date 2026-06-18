@@ -4196,6 +4196,7 @@ class PixiewpsData:
         """Build a pixiewps command string.
 
         Only fields that are present (non-empty) are included in the argument
+
         list to avoid errors with older versions of pixiewps. Includes OSE
         reference for mode selection.
         """
@@ -4208,6 +4209,23 @@ class PixiewpsData:
         if self.e_nonce: parts += ["--e-nonce", self.e_nonce]
         if self.r_nonce: parts += ["--r-nonce", self.r_nonce]
         if self.e_bssid: parts += ["--e-bssid", self.e_bssid]
+
+        list to avoid errors with older versions of pixiewps.
+        """
+        parts = ['pixiewps']
+        if self.pke:
+            parts += ['--pke',     self.pke]
+        if self.pkr:
+            parts += ['--pkr',     self.pkr]
+        if self.e_hash1:
+            parts += ['--e-hash1', self.e_hash1]
+        if self.e_hash2:
+            parts += ['--e-hash2', self.e_hash2]
+        if self.authkey:
+            parts += ['--authkey', self.authkey]
+        if self.e_nonce:
+            parts += ['--e-nonce', self.e_nonce]
+ 
         if mode is not None:
             parts += ['--mode', str(mode)]
         else:
