@@ -4199,16 +4199,15 @@ class PixiewpsData:
         list to avoid errors with older versions of pixiewps. Includes OSE
         reference for mode selection.
         """
-        parts = ['pixiewps']
-        if self.pke:     parts += ['--pke',     self.pke]
-        if self.pkr:     parts += ['--pkr',     self.pkr]
-        if self.e_hash1: parts += ['--e-hash1', self.e_hash1]
-        if self.e_hash2: parts += ['--e-hash2', self.e_hash2]
-        if self.authkey: parts += ['--authkey', self.authkey]
-        if self.e_nonce: parts += ['--e-nonce', self.e_nonce]
-        if self.r_nonce: parts += ['--r-nonce', self.r_nonce]
-        if self.e_bssid: parts += ['--e-bssid', self.e_bssid]
-
+        parts = ["pixiewps"]
+        if self.pke:     parts += ["--pke",     self.pke]
+        if self.pkr:     parts += ["--pkr",     self.pkr]
+        if self.e_hash1: parts += ["--e-hash1", self.e_hash1]
+        if self.e_hash2: parts += ["--e-hash2", self.e_hash2]
+        if self.authkey: parts += ["--authkey", self.authkey]
+        if self.e_nonce: parts += ["--e-nonce", self.e_nonce]
+        if self.r_nonce: parts += ["--r-nonce", self.r_nonce]
+        if self.e_bssid: parts += ["--e-bssid", self.e_bssid]
         if mode is not None:
             parts += ['--mode', str(mode)]
         else:
@@ -5761,10 +5760,11 @@ class WiFiScanner:
                 return
             try:
                 d = result.group(1)
-                networks[-1]['ESSID'] = codecs.decode(
-                    d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+                essid = codecs.decode(d, 'unicode-escape').encode('latin1').decode('utf-8', errors='replace')
+                # Check if empty or only contains null/whitespace bytes (OSE reference)
+                networks[-1]['ESSID'] = essid if essid.strip('\x00 ') else '<hidden>'
             except Exception:
-                networks[-1]['ESSID'] = result.group(1) if result.group(1) else ''
+                networks[-1]['ESSID'] = '<hidden>'
 
         def handle_level(line, result, networks):
             if not networks:
