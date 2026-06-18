@@ -1,4 +1,0 @@
-[2026-06-18 15:17:04] DEBUG    Logger initialised -- debug=/app/farhan_shot_debug.log  error=/app/farhan_shot_error.log
-[2026-06-18 15:17:04] DEBUG    FARHAN-Shot v3.5.0 starting -- pid=198239
-[2026-06-18 15:23:44] DEBUG    Logger initialised -- debug=/app/farhan_shot_debug.log  error=/app/farhan_shot_error.log
-[2026-06-18 15:23:44] DEBUG    FARHAN-Shot v3.5.0 starting -- pid=221086
