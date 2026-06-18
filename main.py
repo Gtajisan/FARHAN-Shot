@@ -104,7 +104,7 @@ def setup_logger(log_dir: str = None) -> logging.Logger:
         datefmt='%Y-%m-%d %H:%M:%S',
     )
 
-    base_dir = log_dir or os.path.dirname(os.path.realpath(__file__))
+    base_dir = log_dir or os.path.join(os.path.dirname(os.path.realpath(__file__)), 'log')
     os.makedirs(base_dir, exist_ok=True)
 
     # DEBUG handler -- captures everything (10 MB x 3 backups)
