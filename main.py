@@ -359,16 +359,15 @@ def save_entry(ssid, pin, psk, file_path=None):
         now = datetime.now()
         timestamp = now.strftime("%Y-%m-%d %I:%M:%S %p")
         entry = (
-            f"➠ TOOL: FARHAN-Shot by @Gtajisan \n"
-            f"➠ SSID: {ssid or 'N/A'}\n"
-            f"➠ PIN: {pin or 'N/A'}\n"
-            f"➠ Pass: {psk or 'N/A'}\n"
-            f"➠ TIME: {timestamp}\n"
+            f"\u27a0 TOOL: FARHAN-Shot by @Gtajisan \n"
+            f"\u27a0 SSID: {ssid or 'N/A'}\n"
+            f"\u27a0 PIN:  {pin  or 'N/A'}\n"
+            f"\u27a0 Pass: {psk  or 'N/A'}\n"
+            f"\u27a0 TIME: {timestamp}\n"
             "----------------------------------------\n"
         )
         with open(file_path, "a", encoding='utf-8') as file:
             file.write(entry)
-        print(f"Data saved successfully at: {file_path}")
     except PermissionError as e:
         logger.error('save_entry: permission denied writing to %s: %s', file_path, e)
         sys.stderr.write(f'[!] save_entry: permission denied writing to {file_path}: {e}\n')
@@ -4622,9 +4621,6 @@ class Companion:
                 if self.connection_status.status != 'GOT_PSK':
                     self.connection_status.status = 'WSC_NACK'
                 if pixiemode:
-                    # In Pixie Dust mode the PIN is intentionally a dummy value —
-                    # WSC NACK at M4 is EXPECTED and means we've successfully captured
-                    # the AP's E-Hash1/E-Hash2 crypto material.  This is NOT a failure.
                     print(f'{info} Received WSC NACK (Pixie Dust: crypto data captured — this is normal)')
                 else:
                     print(f'{info} Received WSC NACK')
@@ -4637,7 +4633,7 @@ class Companion:
                 if len(val) == 16 * 2:
                     self.pixie_creds.e_nonce = val
                     if pixiemode:
-                        print(p_status + ' E-Nonce: {}'.format(val))
+                        print(p_status + ' E-Nonce  : {}'.format(val))
                 elif val and pixiemode:
                     print(f'{warn} E-Nonce parse failed ({len(val)//2}/16 bytes)')
             elif ('DH own Public Key' in line or 'Registrar Public Key' in line or
@@ -4646,7 +4642,7 @@ class Companion:
                 if len(val) == 192 * 2:
                     self.pixie_creds.pkr = val
                     if pixiemode:
-                        print(p_status + ' PKR: {}'.format(val))
+                        print(p_status + ' PKR      : {}...'.format(val[:24]))
                 elif val and pixiemode:
                     print(f'{warn} PKR parse failed ({len(val)//2}/192 bytes)')
             elif ('DH peer Public Key' in line or 'Enrollee Public Key' in line or
@@ -4655,7 +4651,7 @@ class Companion:
                 if len(val) == 192 * 2:
                     self.pixie_creds.pke = val
                     if pixiemode:
-                        print(p_status + ' PKE: {}'.format(val))
+                        print(p_status + ' PKE      : {}...'.format(val[:24]))
                 elif val and pixiemode:
                     print(f'{warn} PKE parse failed ({len(val)//2}/192 bytes)')
             elif ('AuthKey' in line or 'Auth Key' in line or
@@ -4664,7 +4660,7 @@ class Companion:
                 if len(val) == 32 * 2:
                     self.pixie_creds.authkey = val
                     if pixiemode:
-                        print(p_status + ' AuthKey: {}'.format(val))
+                        print(p_status + ' AuthKey  : {}...'.format(val[:24]))
                 elif val and pixiemode:
                     print(f'{warn} AuthKey parse failed ({len(val)//2}/32 bytes)')
             elif ('E-Hash1' in line or 'EHash1' in line or 'E-PSK1' in line or
@@ -4673,7 +4669,7 @@ class Companion:
                 if len(val) == 32 * 2:
                     self.pixie_creds.e_hash1 = val
                     if pixiemode:
-                        print(p_status + ' E-Hash1: {}'.format(val))
+                        print(p_status + ' E-Hash1  : {}...'.format(val[:24]))
                 elif val and pixiemode:
                     print(f'{warn} E-Hash1 parse failed ({len(val)//2}/32 bytes)')
             elif ('E-Hash2' in line or 'EHash2' in line or 'E-PSK2' in line or
@@ -4682,7 +4678,7 @@ class Companion:
                 if len(val) == 32 * 2:
                     self.pixie_creds.e_hash2 = val
                     if pixiemode:
-                        print(p_status + ' E-Hash2: {}'.format(val))
+                        print(p_status + ' E-Hash2  : {}...'.format(val[:24]))
                 elif val and pixiemode:
                     print(f'{warn} E-Hash2 parse failed ({len(val)//2}/32 bytes)')
             elif ('Registrar Nonce' in line or 'RNonce' in line or
@@ -4691,20 +4687,20 @@ class Companion:
                 if len(val) == 16 * 2:
                     self.pixie_creds.r_nonce = val
                     if pixiemode:
-                        print(p_status + ' R-Nonce: {}'.format(val))
+                        print(p_status + ' R-Nonce  : {}'.format(val))
             elif ('E-S1' in line and ('hexdump' in line or 'E-S1:' in line)
                   and 'E-S2' not in line):
                 val = get_hex(line)
                 if len(val) == 16 * 2:
                     self.pixie_creds.e_s1 = val
                     if pixiemode:
-                        print(p_status + ' E-S1: {}'.format(val))
+                        print(p_status + ' E-S1     : {}'.format(val))
             elif 'E-S2' in line and ('hexdump' in line or 'E-S2:' in line):
                 val = get_hex(line)
                 if len(val) == 16 * 2:
                     self.pixie_creds.e_s2 = val
                     if pixiemode:
-                        print(p_status + ' E-S2: {}'.format(val))
+                        print(p_status + ' E-S2     : {}'.format(val))
             # -- WPS 2.0 extended fields -----------------------------------
             elif ('R-Hash1' in line or 'RHash1' in line or
                   'Registrar Hash 1' in line or 'r-hash1' in line.lower()):
@@ -5062,16 +5058,19 @@ class Companion:
             sys.stderr.write(f'[FS] FireSoftLogger error (non-fatal): {_fse}\n')
 
     def __saveResult(self, bssid, essid, wps_pin, wpa_psk):
-        if not os.path.exists(self.reports_dir):
-            os.makedirs(self.reports_dir)
-        filename = os.path.join(self.reports_dir, 'stored')
-        dateStr = datetime.now().strftime("%d.%m.%Y %H:%M")
+        os.makedirs(self.reports_dir, exist_ok=True)
+        filename  = os.path.join(self.reports_dir, 'stored')
+        dateStr   = datetime.now().strftime("%d.%m.%Y %H:%M")
+        vendor    = _get_vendor(bssid) if bssid else ''
+        _bssid    = bssid   or 'N/A'
+        _essid    = essid   or 'N/A'
+        _pin      = wps_pin or 'N/A'
+        _psk      = wpa_psk or 'N/A'
         try:
             with open(filename + '.txt', 'a', encoding='utf-8') as file:
-                file.write('{}\nBSSID: {}\nESSID: {}\nWPS PIN: {}\nWPA PSK: {}\n\n'.format(
-                            dateStr, bssid, essid, wps_pin, wpa_psk
-                        )
-                )
+                file.write('{}\nBSSID: {}{}\nESSID: {}\nWPS PIN: {}\nWPA PSK: {}\n\n'.format(
+                    dateStr, _bssid, f' ({vendor})' if vendor else '',
+                    _essid, _pin, _psk))
         except Exception as e:
             print(f'{warn} Could not write stored.txt: {e}')
         try:
@@ -5079,8 +5078,8 @@ class Companion:
             with open(filename + '.csv', 'a', newline='', encoding='utf-8') as file:
                 csvWriter = csv.writer(file, delimiter=';', quoting=csv.QUOTE_ALL)
                 if writeTableHeader:
-                    csvWriter.writerow(['Date', 'BSSID', 'ESSID', 'WPS PIN', 'WPA PSK'])
-                csvWriter.writerow([dateStr, bssid, essid, wps_pin, wpa_psk])
+                    csvWriter.writerow(['Date', 'BSSID', 'Vendor', 'ESSID', 'WPS PIN', 'WPA PSK'])
+                csvWriter.writerow([dateStr, _bssid, vendor, _essid, _pin, _psk])
         except Exception as e:
             print(f'{warn} Could not write stored.csv: {e}')
         print(f'{info} Credentials saved to {filename}.txt, {filename}.csv')
