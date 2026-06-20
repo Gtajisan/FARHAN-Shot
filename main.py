@@ -4199,15 +4199,15 @@ class PixiewpsData:
         list to avoid errors with older versions of pixiewps. Includes OSE
         reference for mode selection.
         """
-        parts = ["pixiewps"]
-        if self.pke:     parts += ["--pke",     self.pke]
-        if self.pkr:     parts += ["--pkr",     self.pkr]
-        if self.e_hash1: parts += ["--e-hash1", self.e_hash1]
-        if self.e_hash2: parts += ["--e-hash2", self.e_hash2]
-        if self.authkey: parts += ["--authkey", self.authkey]
-        if self.e_nonce: parts += ["--e-nonce", self.e_nonce]
-        if self.r_nonce: parts += ["--r-nonce", self.r_nonce]
-        if self.e_bssid: parts += ["--e-bssid", self.e_bssid]
+        parts = ['pixiewps']
+        if self.pke:     parts += ['--pke',     self.pke]
+        if self.pkr:     parts += ['--pkr',     self.pkr]
+        if self.e_hash1: parts += ['--e-hash1', self.e_hash1]
+        if self.e_hash2: parts += ['--e-hash2', self.e_hash2]
+        if self.authkey: parts += ['--authkey', self.authkey]
+        if self.e_nonce: parts += ['--e-nonce', self.e_nonce]
+        if self.r_nonce: parts += ['--r-nonce', self.r_nonce]
+        if self.e_bssid: parts += ['--e-bssid', self.e_bssid]
 
         if mode is not None:
             parts += ['--mode', str(mode)]
@@ -4669,20 +4669,20 @@ class Companion:
                 if len(val) == 32 * 2:
                     self.pixie_creds.r_hash1 = val
                     if pixiemode:
-                        print(p_status + ' R-Hash1  : {}...'.format(val[:24]))
+                        print(p_status + ' R-Hash1  : {}…'.format(val[:24]))
             elif ('R-Hash2' in line or 'RHash2' in line or
                   'Registrar Hash 2' in line or 'r-hash2' in line.lower()):
                 val = get_hex(line)
                 if len(val) == 32 * 2:
                     self.pixie_creds.r_hash2 = val
                     if pixiemode:
-                        print(p_status + ' R-Hash2  : {}...'.format(val[:24]))
+                        print(p_status + ' R-Hash2  : {}…'.format(val[:24]))
             elif ('KDF Key' in line or 'KDK' in line or 'kdf key' in line.lower()):
                 val = get_hex(line)
                 if len(val) == 32 * 2:
                     self.pixie_creds.kdf_key = val
                     if pixiemode:
-                        print(p_status + ' KDF-Key  : {}...'.format(val[:24]))
+                        print(p_status + ' KDF-Key  : {}…'.format(val[:24]))
             elif ('Key Wrap Key' in line or 'KeyWrapKey' in line or
                   'KWK' in line or 'key wrap key' in line.lower()):
                 val = get_hex(line)
@@ -6006,50 +6006,44 @@ class WiFiScanner:
 
         def _colored(text, color=None):
             _map = {
-                'green':      '\033[1;92m',
-                'dark_green': '\033[32m',
-                'red':        '\033[1;91m',
-                'yellow':     '\033[1;93m',
+                'green':  '\033[92m', 'red':    '\033[91m',
+                'yellow': '\033[93m',
             }
             if _USE_COLOR and color and color in _map:
                 return '{}{}\033[00m'.format(_map[color], text)
             return text
 
         if self.vuln_list:
-            print('Network marks: {1} {0} {2} {0} {3} {0} {4}'.format(
+            print('Network marks: {1} {0} {2} {0} {3}'.format(
                 '|',
-                _colored('Vulnerable model', color='green'),
-                _colored('Vulnerable WPS ver.', color='dark_green'),
-                _colored('WPS locked', color='red'),
-                _colored('Already stored', color='yellow')
+                _colored('Possibly vulnerable', 'green'),
+                _colored('WPS locked', 'red'),
+                _colored('Already stored', 'yellow'),
             ))
         print('Networks list:')
-        print('{:<4} {:<18} {:<25} {:<8} {:<4} {:<5} {:<27} {:<}'.format(
-            '#', 'BSSID', 'ESSID', 'Sec.', 'PWR', 'Ver.', 'WSC name', 'WSC model'))
+        print('{:<4} {:<18} {:<25} {:<8} {:<4} {:<27} {:<}'.format(
+            '#', 'BSSID', 'ESSID', 'Sec.', 'PWR', 'WSC device name', 'WSC model'))
 
         items = list(network_list.items())
         if getattr(globals().get('args'), 'reverse_scan', False):
             items = items[::-1]
 
         for n, network in items:
-            number    = f'{n})'
+            number    = f'{n}| '
             model     = '{} {}'.format(network.get('Model', ''), network.get('Model number', ''))
             essid     = network['ESSID'][:25]
             dev_name  = network.get('Device name', '')[:27]
-            wps_ver   = '2.0' if network.get('WPS2') else '1.0'
-            line = '{:<4} {:<18} {:<25} {:<8} {:<4} {:<5} {:<27} {:<}'.format(
+            line = '{:<4} {:<18} {:<25} {:<8} {:<4} {:<27} {:<}'.format(
                 number, network['BSSID'], essid,
                 network['Security type'], network['Level'],
-                wps_ver, dev_name, model)
+                dev_name, model)
 
             _net_bssid = network['BSSID'].upper()
             if ((_net_bssid, network['ESSID']) in self.stored) or (_net_bssid in _stored_bssids):
                 print(_colored(line, 'yellow'))
-            elif wps_ver == '1.0':
-                print(_colored(line, 'dark_green'))
             elif network['WPS locked']:
                 print(_colored(line, 'red'))
-            elif self.vuln_list and ((model in self.vuln_list) or (dev_name in self.vuln_list)):
+            elif self.vuln_list and (model in self.vuln_list):
                 print(_colored(line, 'green'))
             else:
                 print(line)
@@ -6330,16 +6324,16 @@ class ReportGenerator:
         rows = ''.join(
             f'<tr><td>{k}</td><td>{v}</td></tr>' for k, v in results.items()
         )
-        html = f"""<!DOCTYPE html>
+        html = """<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <title>FARHAN-Shot Report</title>
-<style>body{{font-family:monospace;background:#111;color:#0f0;}}
-table{{border-collapse:collapse;width:100%;}}
-td,th{{border:1px solid #0f0;padding:6px;}}
-th{{background:#1a1a1a;}}</style></head>
+<style>body{font-family:monospace;background:#111;color:#0f0;}
+table{border-collapse:collapse;width:100%;}
+td,th{border:1px solid #0f0;padding:6px;}
+th{background:#1a1a1a;}</style></head>
 <body><h2>FARHAN-Shot WPS Cracking Report</h2>
-<p>Generated: {ts}</p>
-<table><tr><th>Field</th><th>Value</th></tr>{rows}</table>
+<p>Generated: """ + ts + """</p>
+<table><tr><th>Field</th><th>Value</th></tr>""" + rows + """</table>
 </body></html>"""
         try:
             with open(filepath, 'w', encoding='utf-8') as f:
