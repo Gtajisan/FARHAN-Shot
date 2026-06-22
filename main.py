@@ -7743,9 +7743,9 @@ if __name__ == '__main__':
             print(f"{info} Run:  python3 main.py --termux-check  for install hints\n")
 
     if sys.hexversion < 0x03060F0:
-        die("Python 3.6 or above is required")
+        die("The program requires Python 3.6 and above")
     if os.getuid() != 0:
-        die("Root access required -- run with sudo")
+        die("Run it as root")
 
     # Auto-detect interface if not specified
     if not args.interface:
