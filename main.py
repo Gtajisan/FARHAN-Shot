@@ -5009,13 +5009,14 @@ class Companion:
         """
         pins = self.generator.getSuggested(bssid)
         if len(pins) > 1:
-            print(f'{info} Suggested PINs for {bssid}:')
-            print('{:<3} {:<10} {:<}'.format('#', 'PIN', 'Algorithm'))
+            print(f'{info} PINs generated for {bssid}:')
+            print('{:<3} {:<10} {:<}'.format('#', 'PIN', 'Name'))
             for i, pin in enumerate(pins):
-                print('{:<3} {:<10} {:<}'.format(
-                    f'{i+1})', pin['pin'], pin['name']))
+                number = '{})'.format(i + 1)
+                line = '{:<3} {:<10} {:<}'.format(number, pin['pin'], pin['name'])
+                print(line)
             while True:
-                pinNo = input(f'{ask} Select PIN number (or enter PIN directly): ')
+                pinNo = input(f'{ask} Select the PIN: ')
                 # Allow user to type a raw PIN directly
                 if re.match(r'^\d{4,8}$', pinNo.strip()):
                     return pinNo.strip().zfill(8)
@@ -5026,12 +5027,13 @@ class Companion:
                     else:
                         raise IndexError
                 except (ValueError, IndexError):
-                    print(f'{err} Invalid selection -- enter a number 1-{len(pins)} or a PIN digit string')
+                    print(f'{err} Invalid number')
         elif len(pins) == 1:
-            # BUG FIX: was returning dict, now correctly returns string
-            return pins[0]['pin']
+            pin = pins[0]
+            print(info + ' The only probable PIN is selected:', pin['name'])
+            return pin['pin']
         else:
-            return '12345670'
+            return None
 
     def __wps_connection(self, bssid=None, pin=None, pixiemode=False, pbc_mode=False,
                          verbose=None, freq_mhz=None):
@@ -5184,7 +5186,8 @@ class Companion:
                 except FileNotFoundError:
                     pin = self.generator.getLikely(bssid) or '12345670'
             elif not pbc_mode:
-                pin = self.generator.getLikely(bssid) or '12345670'
+                # Ask user to select a pin from the suggested list
+                pin = self.__prompt_wpspin(bssid) or '12345670'
 
         self._current_bssid = bssid or ''
 
@@ -6010,6 +6013,13 @@ class WiFiScanner:
                 return '{}{}\033[00m'.format(_map[color], text)
             return text
 
+        def truncateStr(s, length, postfix='…'):
+            """Truncate string to length, appending postfix if truncated."""
+            if len(s) > length:
+                k = length - len(postfix)
+                s = s[:k] + postfix
+            return s
+
         if self.vuln_list:
             print('Network marks: {1} {0} {2} {0} {3}'.format(
                 '|',
@@ -6028,8 +6038,8 @@ class WiFiScanner:
         for n, network in items:
             number    = f'{n}| '
             model     = '{} {}'.format(network.get('Model', ''), network.get('Model number', ''))
-            essid     = network['ESSID'][:25]
-            dev_name  = network.get('Device name', '')[:27]
+            essid     = truncateStr(network['ESSID'], 25)
+            dev_name  = truncateStr(network.get('Device name', ''), 27)
             line = '{:<4} {:<18} {:<25} {:<8} {:<4} {:<27} {:<}'.format(
                 number, network['BSSID'], essid,
                 network['Security type'], network['Level'],
