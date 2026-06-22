@@ -4883,10 +4883,15 @@ class Companion:
         _essid  = essid    or 'N/A'
         _bssid  = bssid    or ''
 
+        _vendor = _get_vendor(_bssid) if _bssid else ''
         print(f"\n{green}{'='*50}{reset}")
         print(f"{ok} {cyan}WPS PIN:{reset} {white}{_pin}{reset}")
         print(f"{ok} {cyan}WPA PSK:{reset} {white}{_psk}{reset}")
         print(f"{ok} {cyan}AP SSID:{reset} {white}{_essid}{reset}")
+        if _bssid:
+            print(f"{ok} {cyan}AP BSSID:{reset} {white}{_bssid}{reset}")
+        if _vendor:
+            print(f"{ok} {cyan}Vendor:  {reset} {white}{_vendor}{reset}")
         print(f"{green}{'='*50}{reset}\n")
 
         # Always save to persistent crack store (store/FARHAN-Shot_crack_data.txt)
@@ -5992,7 +5997,22 @@ class WiFiScanner:
                     return self.prompt_network()
                 elif int(networkNo) in networks.keys():
                     net = networks[int(networkNo)]
-                    return net['BSSID'], net.get('ESSID', ''), net.get('Freq', 0)
+                    _bssid_sel = net['BSSID']
+                    _essid_sel = net.get('ESSID', '')
+                    _ch_sel    = net.get('Channel', 0)
+                    _band_sel  = net.get('Band', '')
+                    _lvl_sel   = net.get('Level', -100)
+                    _ver_sel   = 'WPS 2.0' if net.get('WPS2') else 'WPS 1.0'
+                    _vendor_sel = (net.get('Manufacturer', '')
+                                   or _get_vendor(_bssid_sel) or '?')
+                    _ch_str    = '{}/{}'.format(_ch_sel, _band_sel) if _ch_sel else _band_sel or '?'
+                    _bar_str   = _signal_bar(_lvl_sel)
+                    print(
+                        f'{info} Target: {_essid_sel} | {_bssid_sel} | '
+                        f'Ch {_ch_str} | {_bar_str} {_lvl_sel} dBm | '
+                        f'Vendor: {_vendor_sel} | {_ver_sel}'
+                    )
+                    return _bssid_sel, _essid_sel, net.get('Freq', 0)
                 else:
                     raise IndexError
             except Exception:
@@ -6050,10 +6070,41 @@ class WiFiScanner:
                 print(_colored(line, 'yellow'))
             elif network['WPS locked']:
                 print(_colored(line, 'red'))
-            elif self.vuln_list and (model in self.vuln_list):
+            elif self.vuln_list and (model.strip() in self.vuln_list):
                 print(_colored(line, 'green'))
             else:
-                print(line)
+                # Use WPSVulnEngine score to flag likely-vulnerable networks even
+                # when no external vuln-list file is loaded.
+                try:
+                    _eng_score = WPSVulnEngine().score(
+                        _net_bssid,
+                        ssid=network.get('ESSID', ''),
+                        model=model,
+                        wps_version='2.0' if network.get('WPS2') else '1.0',
+                        locked=bool(network.get('WPS locked')),
+                        wpa3=bool(network.get('WPA3')),
+                    )
+                    if _eng_score.vuln_score >= 55:
+                        print(_colored(line, 'green'))
+                    else:
+                        print(line)
+                except Exception:
+                    print(line)
+
+        # — post-scan summary line -----------------------------------------------
+        _total   = len(items)
+        _locked  = sum(1 for _, nw in items if nw.get('WPS locked'))
+        _stored_c = sum(
+            1 for _, nw in items
+            if (nw['BSSID'].upper(), nw['ESSID']) in self.stored
+            or nw['BSSID'].upper() in _stored_bssids
+        )
+        _summary = f'{info} {_total} network(s) found'
+        if _locked:
+            _summary += f' — {_locked} WPS-locked'
+        if _stored_c:
+            _summary += f', {_stored_c} already stored'
+        print(_summary)
 
     def scan_only(self):
         """Scan and print results without prompting for a target."""
