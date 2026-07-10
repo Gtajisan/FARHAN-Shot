@@ -70,7 +70,11 @@ sudo python3 main.py -i wlan0 -K
 cd FARHAN-Shot && git pull          # update
 sudo rm -rf FARHAN-Shot             # uninstall
 ```
+**asking root issus fix**
+ ```bash
+curl -sSf https://raw.githubusercontent.com/Gtajisan/FARHAN-Shot/refs/heads/dev/su.sh | bash         # fix
 
+```
 ---
 
 ## Usage
