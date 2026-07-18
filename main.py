@@ -4215,7 +4215,7 @@ class PixiewpsData:
             parts += ['--mode', str(mode)]
         if full_range:
             parts.append('--force')
-        return ' '.join(parts)
+        return parts
 
     def summary(self) -> str:
         """Return a colour-coded summary of collected vs missing Pixie Dust fields.
@@ -4424,8 +4424,9 @@ class Companion:
 
         # Kill any stale wpa_supplicant that might hold our control socket path
         subprocess.run(
-            'pkill -x wpa_supplicant 2>/dev/null; sleep 0.4',
-            shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            ['pkill', '-x', 'wpa_supplicant'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.4)
         # Remove stale control socket if it survived a crash
         if os.path.exists(self.wpas_ctrl_path):
             try:
@@ -4434,9 +4435,8 @@ class Companion:
                 pass
 
         print(f'{info} Running wpa_supplicant…')
-        cmd = 'wpa_supplicant -K -d -Dnl80211,wext,hostapd,wired -i{} -c{}'.format(
-            self.interface, self.tempconf)
-        self.wpas = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE,
+        cmd_list = ['wpa_supplicant', '-K', '-d', '-Dnl80211,wext,hostapd,wired', f'-i{self.interface}', f'-c{self.tempconf}']
+        self.wpas = subprocess.Popen(cmd_list, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT,
                                      encoding='utf-8', errors='replace')
         deadline = time.time() + 30
@@ -4836,7 +4836,7 @@ class Companion:
 
         def _run_silent(cmd):
             """Run pixiewps silently; return (stdout, might_vulnerable)."""
-            r = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE,
+            r = subprocess.run(cmd, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, encoding='utf-8', errors='replace')
             sl = r.stdout.lower()
             might = 'might' in sl and 'vulnerable' in sl
@@ -4844,8 +4844,8 @@ class Companion:
 
         cmd = self.pixie_creds.get_pixie_cmd(full_range)
         if showcmd:
-            print(cmd)
-        r = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE,
+            print(' '.join(cmd))
+        r = subprocess.run(cmd, stdout=subprocess.PIPE,
                            stderr=sys.stdout, encoding='utf-8', errors='replace')
         print(r.stdout)
         pin = _extract_pin(r.stdout)
@@ -4859,8 +4859,8 @@ class Companion:
         if might_vulnerable and not full_range:
             print(f'{warn} AP /might be/ vulnerable — auto-retrying Pixiewps with --force …')
             force_cmd = self.pixie_creds.get_pixie_cmd(full_range=True)
-            print(f'{info} {force_cmd}')
-            r2 = subprocess.run(force_cmd, shell=True, stdout=subprocess.PIPE,
+            print(f'{info} {" ".join(force_cmd)}')
+            r2 = subprocess.run(force_cmd, stdout=subprocess.PIPE,
                                 stderr=sys.stdout, encoding='utf-8', errors='replace')
             print(r2.stdout)
             pin = _extract_pin(r2.stdout)
@@ -5882,12 +5882,12 @@ class WiFiScanner:
                         'WPA3' if sec in ('Unknown', 'Open') else 'WPA2/WPA3')
                 networks[-1]['WPA3'] = True
 
-        cmd  = 'iw dev {} scan'.format(self.interface)
+        cmd_list = ['iw', 'dev', self.interface, 'scan']
         lines = []
         _max_scan_retries = self.scan_retries
         for _scan_attempt in range(1, _max_scan_retries + 1):
             try:
-                proc = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE,
+                proc = subprocess.run(cmd_list, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, encoding='utf-8', errors='replace',
                                       timeout=35)
                 _out = proc.stdout or ''
@@ -6721,8 +6721,8 @@ class AdvancedNetworkRecon:
     def get_extended_scan(self):
         """Get extended scan with manufacturer and channel info."""
         try:
-            cmd = f'iw dev {self.interface} scan'
-            r   = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE,
+            cmd_list = ['iw', 'dev', self.interface, 'scan']
+            r   = subprocess.run(cmd_list, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT,
                                  encoding='utf-8', errors='replace')
             return r.stdout
@@ -7228,8 +7228,8 @@ class AdvancedPINAlgorithms:
 # -- Interface helpers ---------------------------------------------------------
 def ifaceUp(iface, down=False):
     action = 'down' if down else 'up'
-    cmd = 'ip link set {} {}'.format(iface, action)
-    res = subprocess.run(cmd, shell=True, stdout=sys.stdout, stderr=sys.stdout)
+    cmd_list = ['ip', 'link', 'set', iface, action]
+    res = subprocess.run(cmd_list, stdout=sys.stdout, stderr=sys.stdout)
     return res.returncode == 0
 
 
