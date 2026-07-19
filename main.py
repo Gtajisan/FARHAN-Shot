@@ -4982,10 +4982,11 @@ class Companion:
         os.makedirs(self.reports_dir, exist_ok=True)
         filename = os.path.join(self.reports_dir, 'stored')
         dateStr = datetime.now().strftime("%d.%m.%Y %H:%M")
+        vendor = _get_vendor(bssid) or "Unknown"
         try:
             with open(filename + '.txt', 'a', encoding='utf-8') as file:
-                file.write('{}\nBSSID: {}\nESSID: {}\nWPS PIN: {}\nWPA PSK: {}\n\n'.format(
-                            dateStr, bssid, essid, wps_pin, wpa_psk
+                file.write('{}\nBSSID: {}\nVendor: {}\nESSID: {}\nWPS PIN: {}\nWPA PSK: {}\n\n'.format(
+                            dateStr, bssid, vendor, essid, wps_pin, wpa_psk
                         )
                 )
         except Exception as e:
@@ -4995,8 +4996,8 @@ class Companion:
             with open(filename + '.csv', 'a', newline='', encoding='utf-8') as file:
                 csvWriter = csv.writer(file, delimiter=';', quoting=csv.QUOTE_ALL)
                 if writeTableHeader:
-                    csvWriter.writerow(['Date', 'BSSID', 'ESSID', 'WPS PIN', 'WPA PSK'])
-                csvWriter.writerow([dateStr, bssid, essid, wps_pin, wpa_psk])
+                    csvWriter.writerow(['Date', 'BSSID', 'Vendor', 'ESSID', 'PIN', 'PSK'])
+                csvWriter.writerow([dateStr, bssid, vendor, essid, wps_pin, wpa_psk])
         except Exception as e:
             print(f'{warn} Could not write stored.csv: {e}')
         print(f'{info} Credentials saved to {filename}.txt, {filename}.csv')
@@ -5719,10 +5720,14 @@ class WiFiScanner:
                 rdr = csv.reader(f, delimiter=';', quoting=csv.QUOTE_ALL)
                 next(rdr)  # skip header row
                 for row in rdr:
-                    # columns: [Date, BSSID, Vendor, ESSID, PIN, PSK]
-                    if len(row) >= 4:
+                    if len(row) >= 3:
                         bssid = (row[1] or '').strip().upper()
-                        essid = (row[3] or '').strip()
+                        if len(row) >= 6:
+                            # New format: [Date, BSSID, Vendor, ESSID, PIN, PSK]
+                            essid = (row[3] or '').strip()
+                        else:
+                            # Legacy format: [Date, BSSID, ESSID, PIN, PSK]
+                            essid = (row[2] or '').strip()
                         if bssid:
                             result.add((bssid, essid))
         except (FileNotFoundError, StopIteration):
@@ -6203,11 +6208,17 @@ class StorageManager:
                         if len(parts) >= 5:
                             bssid = parts[1].strip().strip('"')
                             if bssid and ':' in bssid:
+                                if len(parts) >= 6:
+                                    # New format: [Date, BSSID, Vendor, ESSID, PIN, PSK]
+                                    essid_idx, pin_idx, psk_idx = 3, 4, 5
+                                else:
+                                    # Legacy 5-column format: [Date, BSSID, ESSID, PIN, PSK]
+                                    essid_idx, pin_idx, psk_idx = 2, 3, 4
                                 self.cracked_networks[bssid.upper()] = {
                                     'timestamp': parts[0].strip().strip('"'),
-                                    'essid': parts[2].strip().strip('"'),
-                                    'pin': parts[3].strip().strip('"'),
-                                    'password': parts[4].strip().strip('"'),
+                                    'essid': parts[essid_idx].strip().strip('"'),
+                                    'pin': parts[pin_idx].strip().strip('"'),
+                                    'password': parts[psk_idx].strip().strip('"'),
                                     'status': 'legacy',
                                 }
             except Exception:
