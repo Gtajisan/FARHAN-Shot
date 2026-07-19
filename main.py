@@ -6700,7 +6700,7 @@ class WeakAlgorithmDetector:
             'pinAVMFritz', 'pinZyxel',
         }
         algo_names = [p['name'] for p in suggested]
-        algo_ids   = [p.get('id', '') for p in suggested]  # BUG FIX: key is 'id' not 'algo_id'
+        algo_ids = [p.get('id', '') for p in suggested]
         detected_weak   = [a for a in algo_ids if a in weak_algos]
         detected_strong = [a for a in algo_ids if a in strong_algos]
         print(f'{info} Algorithm analysis for {bssid}:')
