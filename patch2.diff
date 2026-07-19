@@ -1,0 +1,11 @@
+--- main.py
++++ main.py
+@@ -4389,7 +4389,7 @@
+         self.wpas_ctrl_path = f"{self.tempdir}/{interface}"
+         self.__init_wpa_supplicant()
+
+-        self.res_socket_file = f"{tempfile._get_default_tempdir()}/{next(tempfile._get_candidate_names())}"
++        self.res_socket_file = os.path.join(self.tempdir, "retsock")
+         self.retsock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+         self.retsock.bind(self.res_socket_file)
+         self.retsock.settimeout(10)

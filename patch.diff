@@ -1,0 +1,10 @@
+--- main.py
++++ main.py
+@@ -7370,6 +7370,7 @@
+             pass
+
+     if killed:
++        os.makedirs(os.path.dirname(_KILLED_PROCS_FILE), exist_ok=True)
+         try:
+             with open(_KILLED_PROCS_FILE, 'w') as _jf:
+                 json.dump(killed, _jf)

@@ -4389,7 +4389,7 @@ class Companion:
         self.wpas_ctrl_path = f"{self.tempdir}/{interface}"
         self.__init_wpa_supplicant()
 
-        self.res_socket_file = f"{tempfile._get_default_tempdir()}/{next(tempfile._get_candidate_names())}"
+        self.res_socket_file = os.path.join(self.tempdir, "retsock")
         self.retsock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.retsock.bind(self.res_socket_file)
         self.retsock.settimeout(10)
@@ -7316,7 +7316,7 @@ def _get_interfering_processes() -> dict:
     return interfering
 
 
-_KILLED_PROCS_FILE = '/tmp/.farhan_shot_killed.json'
+_KILLED_PROCS_FILE = os.path.expanduser('~') + '/.FARHAN-Shot/killed.json'
 
 
 def _kill_interfering_processes() -> dict:
@@ -7369,6 +7369,7 @@ def _kill_interfering_processes() -> dict:
             pass
 
     if killed:
+        os.makedirs(os.path.dirname(_KILLED_PROCS_FILE), exist_ok=True)
         try:
             with open(_KILLED_PROCS_FILE, 'w') as _jf:
                 json.dump(killed, _jf)
