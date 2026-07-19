@@ -8,6 +8,7 @@ Based on: OneShot 0.0.2 (c) 2017 rofl0r
 OSE features from OneShot-Extended (c) chickendrop89
 License : MIT
 For authorized security testing only.
+
 """
 import sys
 if hasattr(sys.stdout, 'reconfigure'):
