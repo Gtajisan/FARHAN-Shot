@@ -5698,8 +5698,8 @@ class WiFiScanner:
         self.scan_retries   = 1 if no_retry else max(1, scan_retries)
         self._freq_cache: Dict[str, int] = {}  # BSSID -> MHz from last scan
 
-        # BUG FIX: was row[2] (Vendor) -- should be row[3] (ESSID).
-        # CSV columns: [Date, BSSID, Vendor, ESSID, PIN, PSK]
+        # BUG FIX: was row[3] -- should be row[2] (ESSID).
+        # CSV columns: [Date, BSSID, ESSID, PIN, PSK]
         self.stored = self._load_stored_set()
 
     @staticmethod
@@ -5719,10 +5719,10 @@ class WiFiScanner:
                 rdr = csv.reader(f, delimiter=';', quoting=csv.QUOTE_ALL)
                 next(rdr)  # skip header row
                 for row in rdr:
-                    # columns: [Date, BSSID, Vendor, ESSID, PIN, PSK]
+                    # columns: [Date, BSSID, ESSID, PIN, PSK]
                     if len(row) >= 4:
                         bssid = (row[1] or '').strip().upper()
-                        essid = (row[3] or '').strip()
+                        essid = (row[2] or '').strip()
                         if bssid:
                             result.add((bssid, essid))
         except (FileNotFoundError, StopIteration):
