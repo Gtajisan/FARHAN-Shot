@@ -6924,7 +6924,7 @@ class PINAlgorithms:
 
     @staticmethod
     def validate_pin(pin_str):
-        if not pin_str or len(pin_str) != 8:
+        if not pin_str or len(pin_str) != 8 or not pin_str.isdigit():
             return False
         try:
             return PINAlgorithms.calculate_checksum(pin_str) == int(pin_str[7])
