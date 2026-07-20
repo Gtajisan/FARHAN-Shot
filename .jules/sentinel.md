@@ -1,4 +1,0 @@
-## 2024-05-18 - Insecure Temporary Files and Sockets
-**Vulnerability:** The script was creating temporary files and UNIX sockets directly in `/tmp/` using predictable names (`/tmp/.farhan_shot_killed.json` and via `tempfile._get_candidate_names()`). Since the script runs as root, this allowed local privilege escalation (LPE) and denial of service (DoS) by unprivileged local users who could pre-create these files or symlink them to sensitive files.
-**Learning:** Hardcoding paths in `/tmp/` or using insecure legacy functions like `tempfile._get_candidate_names()` is extremely dangerous for scripts running as root. It is essential to use secure directories (like user home) or `tempfile.mkdtemp()` to contain sockets and temporary state.
-**Prevention:** Always use `tempfile.NamedTemporaryFile()` or `tempfile.mkdtemp()` with appropriate permissions, or store state in a secure, root-owned or user-specific directory (like `~/.FARHAN-Shot/`).
