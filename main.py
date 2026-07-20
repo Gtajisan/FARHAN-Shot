@@ -1620,10 +1620,9 @@ class NetworkAddress:
 
     @staticmethod
     def _int2mac(mac):
-        mac = hex(mac).split('x')[-1].upper()
-        mac = mac.zfill(12)
-        mac = ':'.join(mac[i:i+2] for i in range(0, 12, 2))
-        return mac
+        """Optimised fast int to MAC string conversion."""
+        s = f'{mac:012X}'
+        return f'{s[:2]}:{s[2:4]}:{s[4:6]}:{s[6:8]}:{s[8:10]}:{s[10:12]}'
 
     def __repr__(self):
         return 'NetworkAddress(string={}, integer={})'.format(self._str_repr, self._int_repr)
@@ -1940,7 +1939,9 @@ class WPSpin:
         return (10 - accum % 10) % 10
 
     def generate(self, algo, mac):
-        mac = NetworkAddress(mac)
+        # ⚡ Bolt: Fast path - avoid re-instantiating NetworkAddress in loops
+        if not isinstance(mac, NetworkAddress):
+            mac = NetworkAddress(mac)
         if algo not in self.algos:
             raise ValueError(f'{err} Invalid WPS pin algorithm: {algo}')
         algo_entry = self.algos[algo]
@@ -1963,6 +1964,8 @@ class WPSpin:
         return pin.zfill(8)
 
     def getAll(self, mac, get_static=True):
+        # ⚡ Bolt: Instantiate NetworkAddress once outside the loop
+        mac_obj = NetworkAddress(mac) if not isinstance(mac, NetworkAddress) else mac
         res = []
         seen_pins = set()
         for ID, algo in self.algos.items():
@@ -1975,13 +1978,15 @@ class WPSpin:
                 item['name'] = 'Static PIN -- ' + algo['name']
             else:
                 item['name'] = algo['name']
-            item['pin'] = self.generate(ID, mac)
+            item['pin'] = self.generate(ID, mac_obj)
             if item['pin'] and item['pin'] not in seen_pins:
                 seen_pins.add(item['pin'])
                 res.append(item)
         return res
 
     def getList(self, mac, get_static=True):
+        # ⚡ Bolt: Instantiate NetworkAddress once outside the loop
+        mac_obj = NetworkAddress(mac) if not isinstance(mac, NetworkAddress) else mac
         res = []
         seen = set()
         for ID, algo in self.algos.items():
@@ -1989,14 +1994,17 @@ class WPSpin:
                 continue
             if algo['mode'] == self.ALGO_STATIC and not get_static:
                 continue
-            p = self.generate(ID, mac)
+            p = self.generate(ID, mac_obj)
             if p and p not in seen:
                 seen.add(p)
                 res.append(p)
         return res
 
     def getSuggested(self, mac):
-        algos = self._suggest(mac)
+        # ⚡ Bolt: Instantiate NetworkAddress once outside the loop
+        mac_str = mac.string if isinstance(mac, NetworkAddress) else mac
+        mac_obj = mac if isinstance(mac, NetworkAddress) else NetworkAddress(mac)
+        algos = self._suggest(mac_str)
         res = []
         seen_pins = set()
         for ID in algos:
@@ -2009,13 +2017,13 @@ class WPSpin:
                         res.append({'id': 'pinGeneric', 'name': 'Static PIN (DB)', 'pin': static_pin})
             elif algo['mode'] == self.ALGO_STATIC:
                 item['name'] = 'Static PIN -- ' + algo['name']
-                item['pin'] = self.generate(ID, mac)
+                item['pin'] = self.generate(ID, mac_obj)
                 if item['pin'] and item['pin'] not in seen_pins:
                     seen_pins.add(item['pin'])
                     res.append(item)
             else:
                 item['name'] = algo['name']
-                item['pin'] = self.generate(ID, mac)
+                item['pin'] = self.generate(ID, mac_obj)
                 if item['pin'] and item['pin'] not in seen_pins:
                     seen_pins.add(item['pin'])
                     res.append(item)
@@ -2023,7 +2031,10 @@ class WPSpin:
         return res
 
     def getSuggestedList(self, mac):
-        algos = self._suggest(mac)
+        # ⚡ Bolt: Instantiate NetworkAddress once outside the loop
+        mac_str = mac.string if isinstance(mac, NetworkAddress) else mac
+        mac_obj = mac if isinstance(mac, NetworkAddress) else NetworkAddress(mac)
+        algos = self._suggest(mac_str)
         res = []
         seen = set()
         for algo_id in algos:
@@ -2034,7 +2045,7 @@ class WPSpin:
                         seen.add(p)
                         res.append(p)
             else:
-                pin = self.generate(algo_id, mac)
+                pin = self.generate(algo_id, mac_obj)
                 if pin and pin not in seen:
                     seen.add(pin)
                     res.append(pin)
