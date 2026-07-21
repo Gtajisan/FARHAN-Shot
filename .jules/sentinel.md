@@ -1,0 +1,4 @@
+## 2024-05-18 - LPE via Predictable Temporary Files
+**Vulnerability:** The application, running as root, used predictable paths in the world-writable `/tmp/` directory for saving killed processes (`/tmp/.farhan_shot_killed.json`) and binding the Unix domain socket (`self.res_socket_file`).
+**Learning:** Using predictable filenames in a shared `/tmp/` directory when running as a privileged user can lead to Local Privilege Escalation (LPE). An unprivileged attacker can pre-create these files/sockets or use symlinks, causing the privileged process to overwrite unintended files or interact with a malicious socket.
+**Prevention:** For temporary files/sockets, always use securely generated, non-predictable paths or store them in a secure directory owned exclusively by the user running the process (e.g., inside the user's home directory `~/.FARHAN-Shot/` or a dedicated `tempdir = tempfile.mkdtemp()`).
