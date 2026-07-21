@@ -2056,9 +2056,9 @@ class WPSpin:
         res = self.getSuggestedList(mac)
         return res[0] if res else None
 
-    # Class-level CSV cache: {file_path: [(pin, prefix_no_colons), ...]}
+    # Class-level CSV cache: {file_path: {prefix_no_colons: [pin1, pin2, ...]}}
     # Shared across all WPSpin instances; populated on first load per file path.
-    _csv_cache: Dict[str, List[tuple]] = {}
+    _csv_cache: Dict[str, Dict[str, List[str]]] = {}
 
     # Class-level OUI->algo reverse-lookup map; built once on first _suggest() call,
     # then shared across every WPSpin instance for O(1) lookups.
@@ -2071,23 +2071,31 @@ class WPSpin:
         use an in-memory cache, eliminating repeated disk I/O.
         """
         if pin_file_path not in WPSpin._csv_cache:
-            rows: List[tuple] = []
+            prefix_map: Dict[str, List[str]] = {}
             try:
                 with open(pin_file_path, newline='', encoding='utf-8',
                           errors='replace') as csvfile:
                     for row in csv.reader(csvfile):
                         if len(row) >= 2:
-                            rows.append((row[0], row[1].replace(':', '').upper()))
+                            pin_val = row[0]
+                            prefix_clean = row[1].replace(':', '').upper()
+                            if prefix_clean not in prefix_map:
+                                prefix_map[prefix_clean] = []
+                            prefix_map[prefix_clean].append(pin_val)
             except FileNotFoundError:
                 pass
             except Exception:
                 pass
-            WPSpin._csv_cache[pin_file_path] = rows
+            WPSpin._csv_cache[pin_file_path] = prefix_map
 
         mac_clean = mac.replace(':', '').upper()
-        for pin_val, prefix_clean in WPSpin._csv_cache[pin_file_path]:
-            if mac_clean.startswith(prefix_clean):
-                self.algos['pinGeneric']['static'].append(pin_val)
+        prefix_map = WPSpin._csv_cache[pin_file_path]
+
+        # ⚡ Bolt: Fast path - O(1) dictionary lookups for MAC prefixes instead of O(N) linear search
+        for i in range(1, len(mac_clean) + 1):
+            prefix = mac_clean[:i]
+            if prefix in prefix_map:
+                self.algos['pinGeneric']['static'].extend(prefix_map[prefix])
 
     def _suggest(self, mac):
         """Get suggested algorithm IDs for a given MAC address."""

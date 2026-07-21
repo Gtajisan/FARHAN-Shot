@@ -1,0 +1,3 @@
+## 2025-02-18 - Optimized pins.csv Lookup
+ **Learning:** This codebase caches ~3,800 static PIN prefixes from `pins.csv`. However, checking if a given MAC matches any prefix was done using an O(N) `.startswith()` loop across all prefixes for *every* lookup. Given `WPSVulnEngine` frequently scores APs by instantiating WPSpin, this linear scan became a hidden bottleneck.
+ **Action:** Store the parsed `pins.csv` into a dictionary mapping prefixes to their pins. Since MAC prefixes have a maximum length of 12, iterate over the MAC string slices (O(L) where L <= 12) and perform O(1) dictionary lookups instead of iterating over 3,800 prefixes.
