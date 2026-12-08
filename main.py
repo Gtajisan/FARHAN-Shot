@@ -84,6 +84,21 @@ FS_HIDE_MAC      = False
 
 __version__ = '3.5.0'
 
+def _default_vuln_list_path() -> str:
+    """Return a writable per-user path, seeding it from the bundled reference file."""
+    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    data_dir = data_home / "farhan-shot"
+    data_file = data_dir / "vulnwsc.txt"
+    if not data_file.exists():
+        data_dir.mkdir(parents=True, exist_ok=True)
+        bundled = Path(__file__).resolve().parent / "assets" / "vulnwsc.txt"
+        if bundled.is_file():
+            shutil.copy2(bundled, data_file)
+        else:
+            data_file.touch()
+    return str(data_file)
+
+
 # ---------------------------------------------------------------------------
 # Logging setup -- writes timestamped records to two rotating log files:
 #   farhan_shot_debug.log  -- DEBUG level and above (all activity)
@@ -1229,8 +1244,8 @@ def _system_health_check(interface: str = '') -> dict:
     # Data files ----------------------------------------------------------
     sd    = os.path.dirname(os.path.realpath(__file__))
     files: dict = {}
-    for fn in ('pins.csv', 'vulnwsc.txt'):
-        fp        = os.path.join(sd, fn)
+    for fn, relative_path in (('pins.csv', 'assets/pins.csv'), ('vulnwsc.txt', 'assets/vulnwsc.txt')):
+        fp = os.path.join(sd, relative_path)
         files[fn] = os.path.getsize(fp) if os.path.exists(fp) else None
     results['files'] = files
 
@@ -2112,7 +2127,7 @@ class WPSpin:
 
     def _suggest(self, mac):
         """Get suggested algorithm IDs for a given MAC address."""
-        pins_csv = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
+        pins_csv = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'assets', 'pins.csv')
         self.append_from_pin_csv(pins_csv, mac)
 
         mac = mac.replace(':', '').upper()
@@ -3464,7 +3479,7 @@ class WPSVulnEngine:
     def __init__(self):
         self._gen     = WPSpin()
         self._pin_csv = os.path.join(
-            os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
+            os.path.dirname(os.path.realpath(__file__)), 'assets', 'pins.csv')
 
     def score(self, bssid: str, ssid: str = '', model: str = '',
               wps_version: str = '1.0', locked: bool = False,
@@ -4024,7 +4039,7 @@ class RealTimeVulnAnalyzer:
 
         # Vuln DB hit
         if r['vuln_db_hit']:
-            print(f'{CYAN}|{W}  {GREEN}[+] MODEL CONFIRMED IN LOCAL VULN DATABASE{W}  (vulnwsc.txt match)')
+            print(f'{CYAN}|{W}  {GREEN}[+] MODEL CONFIRMED IN LOCAL VULN DATABASE{W}  (local reference match)')
             print(f'{CYAN}|{W}')
 
         # PIN algorithms
@@ -7620,7 +7635,7 @@ if __name__ == '__main__':
     parser.add_argument('--timeout',       type=int, default=30, metavar='<seconds>',
                         help='Per-connection WPS handshake timeout [30]')
     parser.add_argument('--vuln-list',     type=str,
-                        default=os.path.dirname(os.path.realpath(__file__)) + '/vulnwsc.txt',
+                        default=_default_vuln_list_path(),
                         help='Custom vulnerable device list file')
     parser.add_argument('-l', '--loop',    action='store_true',
                         help='Return to scan after each attempt')
