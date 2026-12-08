@@ -23,3 +23,6 @@ Thumbs.db
 build/
 dist/
 *.egg-info/
+
+# Runtime state (created per user)
+vulnwsc.txt
