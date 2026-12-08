@@ -5748,13 +5748,14 @@ class WiFiScanner:
 
     def __init__(self, interface: str, vuln_list=None, channel_filter=None,
                  min_rssi=None, prefer_close=False, wps1_only=False,
-                 scan_retries=3, no_retry=False):
+                 scan_retries=3, no_retry=False, include_all=False):
         self.interface      = interface
         self.vuln_list      = vuln_list
         self.channel_filter = channel_filter  # int or None
         self.min_rssi       = min_rssi        # dBm: hide weaker networks (long-distance filter)
         self.prefer_close   = prefer_close    # sort by descending signal strength
         self.wps1_only      = wps1_only       # only show WPS 1.0 (non-WPS2) networks
+        self.include_all    = include_all     # include non-WPS APs for passive audit inventory
         self.scan_retries   = 1 if no_retry else max(1, scan_retries)
         self._freq_cache: Dict[str, int] = {}  # BSSID -> MHz from last scan
 
@@ -5996,8 +5997,10 @@ class WiFiScanner:
                     handler(line, res, networks)
                     break
 
-        # Filter: WPS only
-        networks = [x for x in networks if bool(x['WPS'])]
+        # Normal target selection remains WPS-only. Passive audit mode inventories
+        # every discovered AP and never invokes PIN or vulnerability prediction logic.
+        if not self.include_all:
+            networks = [x for x in networks if bool(x['WPS'])]
 
         # Filter: WPS 1.0 only (--wps1-only flag) -- skip WPS 2.0 and locked APs
         if self.wps1_only:
@@ -6170,6 +6173,31 @@ class WiFiScanner:
             _summary += f', {_stored_c} already stored'
         print(_summary)
 
+    def audit_scan(self, output_path=None):
+        """Inventory visible AP metadata without PIN prediction or connection attempts."""
+        networks = self.iw_scanner()
+        if not networks:
+            print(f'{err} No wireless networks were returned by iw.')
+            return None
+
+        report = _build_wireless_audit_report(self.interface, list(networks.values()))
+        print('Wireless audit inventory (passive scan)')
+        print('{:<18} {:<25} {:<12} {:<6} {:<8} {:<5}'.format(
+            'BSSID', 'SSID', 'Security', 'Ch', 'Signal', 'WPS'))
+        for item in report['networks']:
+            ssid = item['ssid'] or '<hidden>'
+            print('{:<18} {:<25} {:<12} {:<6} {:<8} {:<5}'.format(
+                item['bssid'], ssid[:25], item['security'],
+                item['channel'] or '-',
+                f"{item['signal_dbm']} dBm" if item['signal_dbm'] is not None else '?',
+                'yes' if item['wps_enabled'] else 'no'))
+        print(f"{info} {len(report['networks'])} network(s) inventoried")
+
+        if output_path:
+            _write_wireless_audit_report(report, output_path)
+            print(f'{ok} Audit report saved: {output_path}')
+        return report
+
     def scan_only(self):
         """Scan and print results without prompting for a target."""
         networks = self.iw_scanner()
@@ -6177,6 +6205,91 @@ class WiFiScanner:
             print(f'{err} No WPS networks found.')
             return
         self._print_network_table(networks)
+
+
+def _build_wireless_audit_report(interface: str, networks: list) -> dict:
+    """Build a conservative, credential-free report from passive scan metadata."""
+    records = []
+    for network in networks:
+        security = str(network.get('Security type') or 'Unknown')
+        wps_enabled = bool(network.get('WPS'))
+        wps_locked = bool(network.get('WPS locked'))
+        findings = []
+        if security == 'Open':
+            findings.append({'severity': 'high', 'code': 'OPEN_NETWORK',
+                             'detail': 'No link-layer encryption was advertised.'})
+        elif security == 'WEP':
+            findings.append({'severity': 'high', 'code': 'LEGACY_WEP',
+                             'detail': 'WEP is obsolete and should be replaced.'})
+        elif security == 'WPA':
+            findings.append({'severity': 'medium', 'code': 'LEGACY_WPA',
+                             'detail': 'Legacy WPA was advertised; prefer WPA2-AES or WPA3.'})
+        elif security == 'Unknown':
+            findings.append({'severity': 'info', 'code': 'SECURITY_UNDETERMINED',
+                             'detail': 'The scan output did not identify the security mode.'})
+
+        if wps_enabled:
+            findings.append({'severity': 'info', 'code': 'WPS_ENABLED',
+                             'detail': 'WPS is advertised; review whether it is needed and disable it when unused.'})
+        if wps_locked:
+            findings.append({'severity': 'info', 'code': 'WPS_LOCKED',
+                             'detail': 'The access point advertised its WPS setup lock state as locked.'})
+
+        signal = network.get('Level')
+        records.append({
+            'bssid': str(network.get('BSSID') or '').upper(),
+            'ssid': str(network.get('ESSID') or ''),
+            'security': security,
+            'signal_dbm': signal if isinstance(signal, (int, float)) else None,
+            'frequency_mhz': network.get('Freq') or None,
+            'channel': network.get('Channel') or None,
+            'band': network.get('Band') or None,
+            'wps_enabled': wps_enabled,
+            'wps_version2': bool(network.get('WPS2')),
+            'wps_locked': wps_locked,
+            'wpa3_sae': bool(network.get('WPA3')),
+            'findings': findings,
+        })
+
+    return {
+        'schema_version': 1,
+        'tool': 'FARHAN-Shot',
+        'tool_version': __version__,
+        'scan_type': 'passive_metadata_inventory',
+        'interface': interface,
+        'generated_at': datetime.now().astimezone().isoformat(),
+        'network_count': len(records),
+        'networks': records,
+        'limitations': [
+            'Findings are based only on beacon and probe-response metadata returned by iw.',
+            'WPS advertisement is not proof of exploitability or a successful attack.',
+            'No PIN guessing, authentication, association, or credential collection is performed.',
+        ],
+    }
+
+
+def _write_wireless_audit_report(report: dict, output_path: str) -> None:
+    """Write a JSON report atomically without leaving a partial output file."""
+    destination = Path(output_path).expanduser()
+    parent = destination.parent.resolve()
+    parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', dir=str(parent),
+            prefix=f'.{destination.name}.', suffix='.tmp', delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(report, handle, indent=2, ensure_ascii=False)
+            handle.write('\n')
+        os.replace(str(temporary_path), str(destination))
+    except OSError:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 # -- Storage & Session Management -----------------------------------------------
@@ -7617,7 +7730,11 @@ if __name__ == '__main__':
     parser.add_argument('-B', '--bruteforce',        action='store_true', help='Online PIN bruteforce')
     parser.add_argument('--pbc', '--push-button-connect', action='store_true', help='WPS push-button')
     # Scan
-    parser.add_argument('--scan-only',     action='store_true', help='Scan and print results, then exit')
+    parser.add_argument('--scan-only',     action='store_true', help='Scan WPS-enabled networks and print results')
+    parser.add_argument('--audit-scan',    action='store_true',
+                        help='Passively inventory all visible Wi-Fi networks; no authentication or PIN attempts')
+    parser.add_argument('--audit-json',    type=str, default=None, metavar='<file.json>',
+                        help='Write the --audit-scan inventory to a JSON report')
     parser.add_argument('--channel',       type=int, metavar='<n>',
                         help='Filter scan to a specific channel')
     parser.add_argument('-r', '--reverse-scan', action='store_true',
@@ -7810,6 +7927,8 @@ if __name__ == '__main__':
         die("FARHAN-Shot requires Python 3.10 or newer")
     if os.getuid() != 0:
         die("Run it as root")
+    if args.audit_json and not args.audit_scan:
+        die("--audit-json requires --audit-scan")
 
     # Auto-detect interface if not specified
     if not args.interface:
@@ -7829,6 +7948,23 @@ if __name__ == '__main__':
 
     if not ifaceUp(args.interface):
         die('Unable to up interface "{}"'.format(args.interface))
+
+    # -- Passive wireless audit: inventory all APs without entering attack flows ----
+    if args.audit_scan:
+        scanner = WiFiScanner(
+            args.interface,
+            channel_filter=getattr(args, 'channel', None),
+            min_rssi=getattr(args, 'min_rssi', None),
+            prefer_close=getattr(args, 'prefer_close', False),
+            scan_retries=getattr(args, 'scan_retries', 3),
+            no_retry=getattr(args, 'no_retry', False),
+            include_all=True,
+        )
+        try:
+            scanner.audit_scan(output_path=args.audit_json)
+        except (OSError, ValueError) as audit_error:
+            die(f"Wireless audit failed: {audit_error}")
+        sys.exit(0)
 
     # -- Health-check mode (--health exits immediately after diagnostics) ----------
     if getattr(args, 'health', False):
