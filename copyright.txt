@@ -1,0 +1,11 @@
+FARHAN-Shot
+Copyright (C) 2025-2026 Farhan Muh Tasim
+
+Project: https://github.com/Gtajisan/FARHAN-Shot
+License: GNU General Public License v3.0
+
+Attribution:
+- FARHAN-Shot includes portions based on OneShot 0.0.2, copyright (C) 2017 rofl0r.
+- OSE-related portions are attributed to chickendrop89 / OneShot-Extended.
+
+See LICENSE for the full license text and applicable redistribution terms.
