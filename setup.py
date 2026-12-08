@@ -1,122 +1,89 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+"""Install or remove the FARHAN-Shot launcher in Termux.
+
+This compatibility installer intentionally uses only the Python standard library.
 """
-Author: @Gtajisan 
-GitHub: https://github.com/Gtajisan /FARHAN-Shot
-License: MIT License
-Disclaimer:
-    This tool is for educational and authorized penetration testing only.  
-    Do NOT use on unauthorized networks.  
-    The author is not responsible for any misuse.
-"""
+from __future__ import annotations
 
 import os
+import shutil
 import sys
-import subprocess
-from colors import green, yellow, red, reset
+from pathlib import Path
 
-red = "\033[1;31m"
-green = "\033[1;32m"
-yellow = "\033[1;33m"
-reset = "\033[0m"
+APP_NAME = "FARHAN-Shot"
+SOURCE_DIR = Path(__file__).resolve().parent
+PREFIX = Path(os.environ.get("PREFIX", sys.prefix))
+BIN_DIR = PREFIX / "bin"
+LIB_DIR = PREFIX / "lib" / "farhan-shot"
+LAUNCHER = BIN_DIR / APP_NAME
 
-RED = red
-GREEN = green
-YELLOW = yellow
-RESET = reset
+FILES = ("main.py", "pins.csv", "vulnwsc.txt")
 
-SCRIPT_NAME = 'main.py'
-MODULE_NAME = 'FARHAN-Shot'
-BIN_NAME = 'FARHAN-Shot'
 
-def is_termux():
-    return os.getenv("PREFIX", "").startswith("/data/data/com.termux/files/usr")
+def is_termux() -> bool:
+    return str(PREFIX).startswith("/data/data/com.termux/files/usr")
 
-def print_info(msg):
-    print(f"{green}[+]{reset} {msg}")
 
-def print_warn(msg):
-    print(f"{yellow}[!]{reset} {msg}")
-
-def print_error(msg):
-    print(f"{red}[-]{reset} {msg}")
-
-def install_script():
+def install() -> int:
     if not is_termux():
-        print_warn("You don't appear to be running inside Termux. Paths may be incorrect.")
-        sys.exit(1)
+        print("This compatibility installer is intended for Termux.")
+        print("On Linux, run the project directly with: python3 main.py --help")
+        return 1
 
-    prefix = sys.prefix
-    python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
-
-    bin_path = os.path.join(prefix, 'bin', BIN_NAME)
-    lib_path = os.path.join(prefix, 'lib', python_version, SCRIPT_NAME)
-
-    launcher_code = f'''#!/data/data/com.termux/files/usr/bin/python3
-import runpy
-if __name__ == "__main__":
-    runpy.run_path("/data/data/com.termux/files/usr/lib/python3.12/main.py", run_name="__main__")
-'''
+    missing = [name for name in FILES if not (SOURCE_DIR / name).is_file()]
+    if missing:
+        print("Installation aborted; required project files are missing:")
+        for name in missing:
+            print(f"  - {name}")
+        return 1
 
     try:
-        with open(bin_path, 'w') as f:
-            f.write(launcher_code)
-        os.chmod(bin_path, 0o775)
-        print_info(f"Launcher script installed at {bin_path}")
-        files_to_copy = [
-            '.flake8',
-            'config.txt',
-            'main.py',
-            'colors.py',
-            'update.py',
-            'vulnwsc.txt'
-        ]
+        BIN_DIR.mkdir(parents=True, exist_ok=True)
+        LIB_DIR.mkdir(parents=True, exist_ok=True)
+        for name in FILES:
+            shutil.copy2(SOURCE_DIR / name, LIB_DIR / name)
 
-        for filename in files_to_copy:
-            src_path = filename
-            dst_path = os.path.join(prefix, 'lib', python_version, filename)
-            try:
-                with open(src_path, 'r') as src, open(dst_path, 'w') as dst:
-                    dst.write(src.read())
-                print_info(f"Copied {filename} to {dst_path}")
-            except Exception as e:
-                print_warn(f"Failed to copy {filename}: {e}")
+        launcher_text = (
+            f"#!{sys.executable}\n"
+            "from pathlib import Path\n"
+            "import runpy\n"
+            f"runpy.run_path(str(Path({str(LIB_DIR / 'main.py')!r})), run_name='__main__')\n"
+        )
+        LAUNCHER.write_text(launcher_text, encoding="utf-8")
+        LAUNCHER.chmod(0o755)
+    except OSError as exc:
+        print(f"Installation failed: {exc}", file=sys.stderr)
+        return 1
 
-        print_info(f"Installed successfully! Run the tool with: {BIN_NAME}")
-        print_info("Showing usage:\n")
+    print(f"Installed {APP_NAME} to {LAUNCHER}")
+    print(f"Application files: {LIB_DIR}")
+    print("Run: FARHAN-Shot --help")
+    return 0
 
-        subprocess.run([bin_path, '--help'], check=False)
-    except Exception as e:
-        print_error(f"Installation failed: {e}")
 
-def uninstall_script():
-    prefix = sys.prefix
-    python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+def uninstall() -> int:
+    errors = []
+    try:
+        LAUNCHER.unlink(missing_ok=True)
+        if LIB_DIR.exists():
+            shutil.rmtree(LIB_DIR)
+    except OSError as exc:
+        errors.append(str(exc))
 
-    bin_path = os.path.join(prefix, 'bin', BIN_NAME)
-    lib_path = os.path.join(prefix, 'lib', python_version, SCRIPT_NAME)
+    if errors:
+        print("Uninstall failed: " + "; ".join(errors), file=sys.stderr)
+        return 1
+    print(f"Removed {APP_NAME}")
+    return 0
 
-    for path in [bin_path, lib_path]:
-        try:
-            os.remove(path)
-            print_info(f"Removed: {path}")
-        except FileNotFoundError:
-            print_warn(f"File not found, skipping: {path}")
-        except Exception as e:
-            print_error(f"Error removing {path}: {e}")
 
-def main():
-    if len(sys.argv) != 2:
-        print(f"{yellow}Usage: python3 setup.py [install | uninstall]{reset}")
-        sys.exit(1)
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1 or args[0] not in {"install", "uninstall"}:
+        print(f"Usage: {Path(sys.argv[0]).name} [install|uninstall]", file=sys.stderr)
+        return 2
+    return install() if args[0] == "install" else uninstall()
 
-    cmd = sys.argv[1].lower()
-    if cmd == 'install':
-        install_script()
-    elif cmd == 'uninstall':
-        uninstall_script()
-    else:
-        print_error("Unknown command. Use 'install' or 'uninstall'.")
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    raise SystemExit(main())
