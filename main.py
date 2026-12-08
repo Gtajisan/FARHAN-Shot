@@ -6,11 +6,19 @@ Author  : Gtajisan (FARHAN-MUH-TASIM)
 GitHub  : https://github.com/Gtajisan/FARHAN-Shot
 Based on: OneShot 0.0.2 (c) 2017 rofl0r
 OSE features from OneShot-Extended (c) chickendrop89
-License : MIT
+License : GPL-3.0
 For authorized security testing only.
 
 """
 import sys
+import faulthandler
+
+# Emit Python stack traces if the interpreter encounters a fatal native crash.
+try:
+    faulthandler.enable(file=sys.stderr, all_threads=True)
+except (RuntimeError, OSError):
+    pass
+
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 if hasattr(sys.stderr, 'reconfigure'):
@@ -76,6 +84,36 @@ FS_HIDE_MAC      = False
 
 __version__ = '3.5.0'
 
+def _channel_band_from_frequency(freq: int) -> Tuple[int, str]:
+    """Map a Wi-Fi center frequency in MHz to its channel and band."""
+    if 2412 <= freq <= 2472:
+        return ((freq - 2407) // 5, '2.4G')
+    if freq == 2484:
+        return (14, '2.4G')
+    if 5000 <= freq <= 5895:
+        return ((freq - 5000) // 5, '5G')
+    if freq == 5935:
+        return (2, '6G')
+    if 5955 <= freq <= 7115:
+        return ((freq - 5950) // 5, '6G')
+    return (0, '?')
+
+
+def _default_vuln_list_path() -> str:
+    """Return a writable per-user path, seeding it from the bundled reference file."""
+    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    data_dir = data_home / "farhan-shot"
+    data_file = data_dir / "vulnwsc.txt"
+    if not data_file.exists():
+        data_dir.mkdir(parents=True, exist_ok=True)
+        bundled = Path(__file__).resolve().parent / "assets" / "vulnwsc.txt"
+        if bundled.is_file():
+            shutil.copy2(bundled, data_file)
+        else:
+            data_file.touch()
+    return str(data_file)
+
+
 # ---------------------------------------------------------------------------
 # Logging setup -- writes timestamped records to two rotating log files:
 #   farhan_shot_debug.log  -- DEBUG level and above (all activity)
@@ -135,6 +173,19 @@ def setup_logger(log_dir: str = None) -> logging.Logger:
 
 # Module-level logger instance (handlers are added by setup_logger() at runtime)
 logger = logging.getLogger('farhan_shot')
+
+def _process_failure_message(process_name: str, returncode: int) -> str:
+    """Return a useful diagnostic for a failed native child process."""
+    if returncode < 0:
+        try:
+            signal_name = _signal.Signals(-returncode).name
+        except ValueError:
+            signal_name = f"SIGNAL_{-returncode}"
+        return f"{process_name} was terminated by {signal_name}"
+    if returncode == 139:
+        return f"{process_name} exited with status 139 (possible segmentation fault)"
+    return f"{process_name} exited with status {returncode}"
+
 
 # -- ANSI color definitions ------------------------------------------------------
 red = "\033[1;31m"
@@ -1208,9 +1259,12 @@ def _system_health_check(interface: str = '') -> dict:
     # Data files ----------------------------------------------------------
     sd    = os.path.dirname(os.path.realpath(__file__))
     files: dict = {}
-    for fn in ('pins.csv', 'vulnwsc.txt'):
-        fp        = os.path.join(sd, fn)
-        files[fn] = os.path.getsize(fp) if os.path.exists(fp) else None
+    data_paths = {
+        'pins.csv': Path(sd) / 'assets' / 'pins.csv',
+        'vulnwsc.txt': Path(_default_vuln_list_path()),
+    }
+    for fn, file_path in data_paths.items():
+        files[fn] = file_path.stat().st_size if file_path.is_file() else None
     results['files'] = files
 
     results['nm_running'] = _check_nm_running()
@@ -2091,7 +2145,7 @@ class WPSpin:
 
     def _suggest(self, mac):
         """Get suggested algorithm IDs for a given MAC address."""
-        pins_csv = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
+        pins_csv = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'assets', 'pins.csv')
         self.append_from_pin_csv(pins_csv, mac)
 
         mac = mac.replace(':', '').upper()
@@ -3443,7 +3497,7 @@ class WPSVulnEngine:
     def __init__(self):
         self._gen     = WPSpin()
         self._pin_csv = os.path.join(
-            os.path.dirname(os.path.realpath(__file__)), 'pins.csv')
+            os.path.dirname(os.path.realpath(__file__)), 'assets', 'pins.csv')
 
     def score(self, bssid: str, ssid: str = '', model: str = '',
               wps_version: str = '1.0', locked: bool = False,
@@ -4003,7 +4057,7 @@ class RealTimeVulnAnalyzer:
 
         # Vuln DB hit
         if r['vuln_db_hit']:
-            print(f'{CYAN}|{W}  {GREEN}[+] MODEL CONFIRMED IN LOCAL VULN DATABASE{W}  (vulnwsc.txt match)')
+            print(f'{CYAN}|{W}  {GREEN}[+] MODEL CONFIRMED IN LOCAL VULN DATABASE{W}  (local reference match)')
             print(f'{CYAN}|{W}')
 
         # PIN algorithms
@@ -4434,12 +4488,10 @@ class Companion:
                 '  dnf install wpa_supplicant  (Fedora/RHEL)\n'
                 '  pkg install wpa-supplicant  (Termux)')
 
-        # Kill any stale wpa_supplicant that might hold our control socket path
-        subprocess.run(
-            ['pkill', '-x', 'wpa_supplicant'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.4)
-        # Remove stale control socket if it survived a crash
+        # Never terminate every system wpa_supplicant instance: that can
+        # disconnect unrelated Wi-Fi sessions. This instance uses a unique
+        # temporary control directory, so only its own stale socket is relevant.
+        # Remove this instance's stale control socket if it survived a crash
         if os.path.exists(self.wpas_ctrl_path):
             try:
                 os.remove(self.wpas_ctrl_path)
@@ -4455,7 +4507,12 @@ class Companion:
         while True:
             ret = self.wpas.poll()
             if ret is not None and ret != 0:
-                raise ValueError('wpa_supplicant returned an error: ' + self.wpas.communicate()[0])
+                output, _ = self.wpas.communicate()
+                detail = _process_failure_message('wpa_supplicant', ret)
+                raise RuntimeError(
+                    f'wpa_supplicant {detail}. Check the installed build, driver, '
+                    f'and kernel compatibility. Output: {output[-4000:]}'
+                )
             if os.path.exists(self.wpas_ctrl_path):
                 break
             if time.time() > deadline:
@@ -4859,6 +4916,9 @@ class Companion:
             print(' '.join(cmd))
         r = subprocess.run(cmd, stdout=subprocess.PIPE,
                            stderr=sys.stdout, encoding='utf-8', errors='replace')
+        if r.returncode < 0 or r.returncode == 139:
+            print(f'{err} {_process_failure_message("pixiewps", r.returncode)}')
+            return False
         print(r.stdout)
         pin = _extract_pin(r.stdout)
         if pin:
@@ -4874,6 +4934,9 @@ class Companion:
             print(f'{info} {" ".join(force_cmd)}')
             r2 = subprocess.run(force_cmd, stdout=subprocess.PIPE,
                                 stderr=sys.stdout, encoding='utf-8', errors='replace')
+            if r2.returncode < 0 or r2.returncode == 139:
+                print(f'{err} {_process_failure_message("pixiewps", r2.returncode)}')
+                return False
             print(r2.stdout)
             pin = _extract_pin(r2.stdout)
             if pin:
@@ -5700,13 +5763,14 @@ class WiFiScanner:
 
     def __init__(self, interface: str, vuln_list=None, channel_filter=None,
                  min_rssi=None, prefer_close=False, wps1_only=False,
-                 scan_retries=3, no_retry=False):
+                 scan_retries=3, no_retry=False, include_all=False):
         self.interface      = interface
         self.vuln_list      = vuln_list
         self.channel_filter = channel_filter  # int or None
         self.min_rssi       = min_rssi        # dBm: hide weaker networks (long-distance filter)
         self.prefer_close   = prefer_close    # sort by descending signal strength
         self.wps1_only      = wps1_only       # only show WPS 1.0 (non-WPS2) networks
+        self.include_all    = include_all     # include non-WPS APs for non-associating audit inventory
         self.scan_retries   = 1 if no_retry else max(1, scan_retries)
         self._freq_cache: Dict[str, int] = {}  # BSSID -> MHz from last scan
 
@@ -5861,21 +5925,9 @@ class WiFiScanner:
             try:
                 freq = int(result.group(1))
                 networks[-1]['Freq'] = freq
-                if 2412 <= freq <= 2484:
-                    ch = (freq - 2412) // 5 + 1
-                    if freq == 2484:
-                        ch = 14
-                    networks[-1]['Channel'] = ch
-                    networks[-1]['Band'] = '2.4G'
-                elif 5160 <= freq <= 5885:
-                    networks[-1]['Channel'] = (freq - 5000) // 5
-                    networks[-1]['Band'] = '5G'
-                elif 5925 <= freq <= 7125:
-                    networks[-1]['Channel'] = (freq - 5950) // 5
-                    networks[-1]['Band'] = '6G'
-                else:
-                    networks[-1]['Channel'] = 0
-                    networks[-1]['Band'] = '?'
+                channel, band = _channel_band_from_frequency(freq)
+                networks[-1]['Channel'] = channel
+                networks[-1]['Band'] = band
             except (ValueError, TypeError):
                 pass
 
@@ -5948,8 +6000,10 @@ class WiFiScanner:
                     handler(line, res, networks)
                     break
 
-        # Filter: WPS only
-        networks = [x for x in networks if bool(x['WPS'])]
+        # Normal target selection remains WPS-only. Passive audit mode inventories
+        # every discovered AP and never invokes PIN or vulnerability prediction logic.
+        if not self.include_all:
+            networks = [x for x in networks if bool(x['WPS'])]
 
         # Filter: WPS 1.0 only (--wps1-only flag) -- skip WPS 2.0 and locked APs
         if self.wps1_only:
@@ -6122,6 +6176,31 @@ class WiFiScanner:
             _summary += f', {_stored_c} already stored'
         print(_summary)
 
+    def audit_scan(self, output_path=None):
+        """Inventory visible AP metadata without PIN prediction or connection attempts."""
+        networks = self.iw_scanner()
+        if not networks:
+            print(f'{err} No wireless networks were returned by iw.')
+            return None
+
+        report = _build_wireless_audit_report(self.interface, list(networks.values()))
+        print('Wireless audit inventory (non-associating scan)')
+        print('{:<18} {:<25} {:<12} {:<6} {:<8} {:<5}'.format(
+            'BSSID', 'SSID', 'Security', 'Ch', 'Signal', 'WPS'))
+        for item in report['networks']:
+            ssid = item['ssid'] or '<hidden>'
+            print('{:<18} {:<25} {:<12} {:<6} {:<8} {:<5}'.format(
+                item['bssid'], ssid[:25], item['security'],
+                item['channel'] or '-',
+                f"{item['signal_dbm']} dBm" if item['signal_dbm'] is not None else '?',
+                'yes' if item['wps_enabled'] else 'no'))
+        print(f"{info} {len(report['networks'])} network(s) inventoried")
+
+        if output_path:
+            _write_wireless_audit_report(report, output_path)
+            print(f'{ok} Audit report saved: {output_path}')
+        return report
+
     def scan_only(self):
         """Scan and print results without prompting for a target."""
         networks = self.iw_scanner()
@@ -6129,6 +6208,91 @@ class WiFiScanner:
             print(f'{err} No WPS networks found.')
             return
         self._print_network_table(networks)
+
+
+def _build_wireless_audit_report(interface: str, networks: list) -> dict:
+    """Build a conservative, credential-free report from wireless scan metadata."""
+    records = []
+    for network in networks:
+        security = str(network.get('Security type') or 'Unknown')
+        wps_enabled = bool(network.get('WPS'))
+        wps_locked = bool(network.get('WPS locked'))
+        findings = []
+        if security == 'Open':
+            findings.append({'severity': 'high', 'code': 'OPEN_NETWORK',
+                             'detail': 'No link-layer encryption was advertised.'})
+        elif security == 'WEP':
+            findings.append({'severity': 'high', 'code': 'LEGACY_WEP',
+                             'detail': 'WEP is obsolete and should be replaced.'})
+        elif security == 'WPA':
+            findings.append({'severity': 'medium', 'code': 'LEGACY_WPA',
+                             'detail': 'Legacy WPA was advertised; prefer WPA2-AES or WPA3.'})
+        elif security == 'Unknown':
+            findings.append({'severity': 'info', 'code': 'SECURITY_UNDETERMINED',
+                             'detail': 'The scan output did not identify the security mode.'})
+
+        if wps_enabled:
+            findings.append({'severity': 'info', 'code': 'WPS_ENABLED',
+                             'detail': 'WPS is advertised; review whether it is needed and disable it when unused.'})
+        if wps_locked:
+            findings.append({'severity': 'info', 'code': 'WPS_LOCKED',
+                             'detail': 'The access point advertised its WPS setup lock state as locked.'})
+
+        signal = network.get('Level')
+        records.append({
+            'bssid': str(network.get('BSSID') or '').upper(),
+            'ssid': str(network.get('ESSID') or ''),
+            'security': security,
+            'signal_dbm': signal if isinstance(signal, (int, float)) else None,
+            'frequency_mhz': network.get('Freq') or None,
+            'channel': network.get('Channel') or None,
+            'band': network.get('Band') or None,
+            'wps_enabled': wps_enabled,
+            'wps_version2': bool(network.get('WPS2')),
+            'wps_locked': wps_locked,
+            'wpa3_sae': bool(network.get('WPA3')),
+            'findings': findings,
+        })
+
+    return {
+        'schema_version': 1,
+        'tool': 'FARHAN-Shot',
+        'tool_version': __version__,
+        'scan_type': 'non_associating_wireless_inventory',
+        'interface': interface,
+        'generated_at': datetime.now().astimezone().isoformat(),
+        'network_count': len(records),
+        'networks': records,
+        'limitations': [
+            'Findings are based only on beacon and probe-response metadata returned by iw.',
+            'WPS advertisement is not proof of exploitability or a successful attack.',
+            'No PIN guessing, authentication, association, or credential collection is performed.',
+        ],
+    }
+
+
+def _write_wireless_audit_report(report: dict, output_path: str) -> None:
+    """Write a JSON report atomically without leaving a partial output file."""
+    destination = Path(output_path).expanduser()
+    parent = destination.parent.resolve()
+    parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', dir=str(parent),
+            prefix=f'.{destination.name}.', suffix='.tmp', delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(report, handle, indent=2, ensure_ascii=False)
+            handle.write('\n')
+        os.replace(str(temporary_path), str(destination))
+    except OSError:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 # -- Storage & Session Management -----------------------------------------------
@@ -7569,7 +7733,11 @@ if __name__ == '__main__':
     parser.add_argument('-B', '--bruteforce',        action='store_true', help='Online PIN bruteforce')
     parser.add_argument('--pbc', '--push-button-connect', action='store_true', help='WPS push-button')
     # Scan
-    parser.add_argument('--scan-only',     action='store_true', help='Scan and print results, then exit')
+    parser.add_argument('--scan-only',     action='store_true', help='Scan WPS-enabled networks and print results')
+    parser.add_argument('--audit-scan',    action='store_true',
+                        help='Inventory all visible Wi-Fi networks without authentication or PIN attempts')
+    parser.add_argument('--audit-json',    type=str, default=None, metavar='<file.json>',
+                        help='Write the --audit-scan inventory to a JSON report')
     parser.add_argument('--channel',       type=int, metavar='<n>',
                         help='Filter scan to a specific channel')
     parser.add_argument('-r', '--reverse-scan', action='store_true',
@@ -7590,7 +7758,7 @@ if __name__ == '__main__':
     parser.add_argument('--timeout',       type=int, default=30, metavar='<seconds>',
                         help='Per-connection WPS handshake timeout [30]')
     parser.add_argument('--vuln-list',     type=str,
-                        default=os.path.dirname(os.path.realpath(__file__)) + '/vulnwsc.txt',
+                        default=_default_vuln_list_path(),
                         help='Custom vulnerable device list file')
     parser.add_argument('-l', '--loop',    action='store_true',
                         help='Return to scan after each attempt')
@@ -7758,10 +7926,12 @@ if __name__ == '__main__':
                   f"{', '.join(_dep['missing_required'])}")
             print(f"{info} Run:  python3 main.py --termux-check  for install hints\n")
 
-    if sys.hexversion < 0x03060F0:
-        die("The program requires Python 3.6 and above")
+    if sys.version_info < (3, 10):
+        die("FARHAN-Shot requires Python 3.10 or newer")
     if os.getuid() != 0:
         die("Run it as root")
+    if args.audit_json and not args.audit_scan:
+        die("--audit-json requires --audit-scan")
 
     # Auto-detect interface if not specified
     if not args.interface:
@@ -7781,6 +7951,23 @@ if __name__ == '__main__':
 
     if not ifaceUp(args.interface):
         die('Unable to up interface "{}"'.format(args.interface))
+
+    # -- Non-associating wireless audit: inventory AP metadata without attack flows --
+    if args.audit_scan:
+        scanner = WiFiScanner(
+            args.interface,
+            channel_filter=getattr(args, 'channel', None),
+            min_rssi=getattr(args, 'min_rssi', None),
+            prefer_close=getattr(args, 'prefer_close', False),
+            scan_retries=getattr(args, 'scan_retries', 3),
+            no_retry=getattr(args, 'no_retry', False),
+            include_all=True,
+        )
+        try:
+            scanner.audit_scan(output_path=args.audit_json)
+        except (OSError, ValueError) as audit_error:
+            die(f"Wireless audit failed: {audit_error}")
+        sys.exit(0)
 
     # -- Health-check mode (--health exits immediately after diagnostics) ----------
     if getattr(args, 'health', False):

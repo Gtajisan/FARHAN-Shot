@@ -1,3 +1,28 @@
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+.venv/
+venv/
+env/
+
+*.log
+reports/
+results/
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Build and packaging output
+build/
+dist/
+*.egg-info/
+
+# Runtime state (created per user)
+vulnwsc.txt

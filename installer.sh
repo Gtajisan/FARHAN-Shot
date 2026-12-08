@@ -1,72 +1,35 @@
 #!/data/data/com.termux/files/usr/bin/bash
+set -Eeuo pipefail
 
-# ==========================
-# 🎨 Color Variables
-# ==========================
-RED='\033[1;31m'
-GREEN='\033[1;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[1;34m'
-MAGENTA='\033[1;35m'
-CYAN='\033[1;36m'
-BOLD='\033[1m'
-RESET='\033[0m'
+readonly REPO_URL="https://github.com/Gtajisan/FARHAN-Shot.git"
+readonly INSTALL_DIR="${HOME}/FARHAN-Shot"
 
-# ==========================
-# 🚀 Branded Banner
-# ==========================
-echo -e "${CYAN}${BOLD}"
-echo "╔══════════════════════════════════════════════════════╗"
-echo "║              🚀 FARHAN Shot Installer                ║"
-echo "║         Rooted Termux • WiFi Tool Setup Script       ║"
-echo "╚══════════════════════════════════════════════════════╝"
-echo -e "${RESET}"
+log() { printf '[%s] %s\n' "$1" "$2"; }
+fail() { log "error" "$2"; exit "${1:-1}"; }
 
-# ==========================
-# 🔧 Author Info
-# ==========================
-echo -e "${YELLOW}${BOLD}🔧 Author   : frn @FARHAN_MUH_TASIM"
-echo -e "📡 Tool     : FARHAN-Shot"
-echo -e "📱 Requires : Rooted Android device with Termux${RESET}\n"
-sleep 1
+if [[ -z "${PREFIX:-}" || "${PREFIX}" != /data/data/com.termux/files/usr ]]; then
+    fail 1 "Run this installer inside Termux."
+fi
 
-# ==========================
-# 🧩 Reusable Step Function
-# ==========================
-run_step() {
-    echo -e "${BLUE}[•] $1...${RESET}"
-    eval "$2"
-    if [ $? -eq 0 ]; then
-        echo -e "${GREEN}[✔] Success: $1${RESET}\n"
-    else
-        echo -e "${RED}[✘] Failed: $1${RESET}\n"
-        echo -e "${RED}⚠️  Please fix this step manually if needed.${RESET}\n"
-    fi
-    sleep 1
-}
+command -v pkg >/dev/null 2>&1 || fail 1 "Termux package manager (pkg) was not found."
 
-# ==========================
-# 📦 Start Installation
-# ==========================
+log info "Updating Termux packages"
+pkg update -y
+pkg install -y root-repo
+pkg install -y git python tsu wpa-supplicant iw pixiewps
 
-run_step "Updating Termux package lists" "pkg update -y && pkg upgrade -y"
-run_step "Installing root-repo" "pkg install -y root-repo"
-run_step "Installing required packages" \
-"pkg install -y git tsu python wpa-supplicant pixiewps iw openssl"
-run_step "Requesting Termux storage permissions" "termux-setup-storage"
-run_step "Cloning FARHAN-Shot repository" \
-"git clone https://github.com/Gtajisan/FARHAN-Shot"
+if [[ -d "${INSTALL_DIR}/.git" ]]; then
+    log info "Updating existing checkout"
+    git -C "${INSTALL_DIR}" pull --ff-only
+elif [[ -e "${INSTALL_DIR}" ]]; then
+    fail 1 "${INSTALL_DIR} exists but is not a Git checkout. Move it or choose another path."
+else
+    log info "Cloning FARHAN-Shot"
+    git clone --depth 1 "${REPO_URL}" "${INSTALL_DIR}"
+fi
 
-# ==========================
-# ✅ Final Instructions
-# ==========================
-echo -e "${GREEN}${BOLD}🎉 Installation Complete!${RESET}"
-echo -e "${CYAN}${BOLD}
-To run the FARHAN Shot tool, use:
+cd "${INSTALL_DIR}"
+python setup.py install
 
-${YELLOW}sudo python FARHAN-Shot/main.py -i wlan0 -K${RESET}
-
-💡 Replace ${MAGENTA}wlan0${RESET} with your actual wireless interface (e.g. wlan1, eth0).
-
-📬 Telegram Support: ${GREEN}@FARHAN_MUH_TASIM${RESET}
-"
+log info "Installation complete"
+log info "Run FARHAN-Shot --help to verify the launcher."
