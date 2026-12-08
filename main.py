@@ -1244,9 +1244,12 @@ def _system_health_check(interface: str = '') -> dict:
     # Data files ----------------------------------------------------------
     sd    = os.path.dirname(os.path.realpath(__file__))
     files: dict = {}
-    for fn, relative_path in (('pins.csv', 'assets/pins.csv'), ('vulnwsc.txt', 'assets/vulnwsc.txt')):
-        fp = os.path.join(sd, relative_path)
-        files[fn] = os.path.getsize(fp) if os.path.exists(fp) else None
+    data_paths = {
+        'pins.csv': Path(sd) / 'assets' / 'pins.csv',
+        'vulnwsc.txt': Path(_default_vuln_list_path()),
+    }
+    for fn, file_path in data_paths.items():
+        files[fn] = file_path.stat().st_size if file_path.is_file() else None
     results['files'] = files
 
     results['nm_running'] = _check_nm_running()
