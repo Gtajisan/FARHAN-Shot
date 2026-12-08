@@ -15,7 +15,8 @@ command -v pkg >/dev/null 2>&1 || fail 1 "Termux package manager (pkg) was not f
 
 log info "Updating Termux packages"
 pkg update -y
-pkg install -y git python wpa-supplicant iw pixiewps
+pkg install -y root-repo
+pkg install -y git python tsu wpa-supplicant iw pixiewps
 
 if [[ -d "${INSTALL_DIR}/.git" ]]; then
     log info "Updating existing checkout"
