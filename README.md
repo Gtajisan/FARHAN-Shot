@@ -9,14 +9,23 @@
 
 **FARHAN-Shot** — WPS Penetration Testing Tool
 
-[![Version](https://img.shields.io/badge/version-2.3.0-brightgreen)](https://github.com/Gtajisan/FARHAN-Shot)
+[![Version](https://img.shields.io/badge/version-3.5.0-brightgreen)](https://github.com/Gtajisan/FARHAN-Shot)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Kali%20%7C%20Termux-blue)](https://termux.com)
-[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-lightgrey)](LICENSE)
 [![Author](https://img.shields.io/badge/author-Gtajisan-informational)](https://github.com/Gtajisan)
 
 > For authorized security testing only. Do not use on networks you don't own.
 
 </div>
+
+---
+
+## Documentation
+
+- [Linux / Kali guide](docs/Linux.md)
+- [Changelog](CHANGELOG.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Refactor plan](docs/REFACTOR_PLAN.md)
 
 ---
 
