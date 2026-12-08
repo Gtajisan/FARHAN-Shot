@@ -18,3 +18,8 @@ results/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Build and packaging output
+build/
+dist/
+*.egg-info/
