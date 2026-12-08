@@ -6,11 +6,19 @@ Author  : Gtajisan (FARHAN-MUH-TASIM)
 GitHub  : https://github.com/Gtajisan/FARHAN-Shot
 Based on: OneShot 0.0.2 (c) 2017 rofl0r
 OSE features from OneShot-Extended (c) chickendrop89
-License : MIT
+License : GPL-3.0
 For authorized security testing only.
 
 """
 import sys
+import faulthandler
+
+# Emit Python stack traces if the interpreter encounters a fatal native crash.
+try:
+    faulthandler.enable(file=sys.stderr, all_threads=True)
+except (RuntimeError, OSError):
+    pass
+
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 if hasattr(sys.stderr, 'reconfigure'):
@@ -4434,12 +4442,10 @@ class Companion:
                 '  dnf install wpa_supplicant  (Fedora/RHEL)\n'
                 '  pkg install wpa-supplicant  (Termux)')
 
-        # Kill any stale wpa_supplicant that might hold our control socket path
-        subprocess.run(
-            ['pkill', '-x', 'wpa_supplicant'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.4)
-        # Remove stale control socket if it survived a crash
+        # Never terminate every system wpa_supplicant instance: that can
+        # disconnect unrelated Wi-Fi sessions. This instance uses a unique
+        # temporary control directory, so only its own stale socket is relevant.
+        # Remove this instance's stale control socket if it survived a crash
         if os.path.exists(self.wpas_ctrl_path):
             try:
                 os.remove(self.wpas_ctrl_path)
@@ -4455,7 +4461,21 @@ class Companion:
         while True:
             ret = self.wpas.poll()
             if ret is not None and ret != 0:
-                raise ValueError('wpa_supplicant returned an error: ' + self.wpas.communicate()[0])
+                output, _ = self.wpas.communicate()
+                if ret < 0:
+                    try:
+                        signal_name = _signal.Signals(-ret).name
+                    except ValueError:
+                        signal_name = f'SIGNAL_{-ret}'
+                    detail = f'terminated by {signal_name}'
+                elif ret == 139:
+                    detail = 'exited with status 139 (possible segmentation fault)'
+                else:
+                    detail = f'exited with status {ret}'
+                raise RuntimeError(
+                    f'wpa_supplicant {detail}. Check the installed build, driver, '
+                    f'and kernel compatibility. Output: {output[-4000:]}'
+                )
             if os.path.exists(self.wpas_ctrl_path):
                 break
             if time.time() > deadline:
@@ -7758,8 +7778,8 @@ if __name__ == '__main__':
                   f"{', '.join(_dep['missing_required'])}")
             print(f"{info} Run:  python3 main.py --termux-check  for install hints\n")
 
-    if sys.hexversion < 0x03060F0:
-        die("The program requires Python 3.6 and above")
+    if sys.version_info < (3, 10):
+        die("FARHAN-Shot requires Python 3.10 or newer")
     if os.getuid() != 0:
         die("Run it as root")
 
