@@ -61,7 +61,7 @@ sudo python3 main.py --help
 
 **Android / Termux — One-liner**
 ```bash
-curl -sSf https://raw.githubusercontent.com/Gtajisan/FARHAN-Shot_Termux_installer/master/installer.sh | bash
+curl -sSf https://raw.githubusercontent.com/Gtajisan/FARHAN-Shot/refs/heads/dev/installer.sh | bash
 ```
 
 **Android / Termux — Manual**
@@ -78,11 +78,6 @@ sudo python3 main.py -i wlan0 -K
 ```bash
 cd FARHAN-Shot && git pull          # update
 sudo rm -rf FARHAN-Shot             # uninstall
-```
-**asking root issus fix**
- ```bash
-curl -sSf https://raw.githubusercontent.com/Gtajisan/FARHAN-Shot/refs/heads/dev/su.sh | bash         # fix
-
 ```
 ---
 
