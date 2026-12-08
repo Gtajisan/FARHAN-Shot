@@ -5755,7 +5755,7 @@ class WiFiScanner:
         self.min_rssi       = min_rssi        # dBm: hide weaker networks (long-distance filter)
         self.prefer_close   = prefer_close    # sort by descending signal strength
         self.wps1_only      = wps1_only       # only show WPS 1.0 (non-WPS2) networks
-        self.include_all    = include_all     # include non-WPS APs for passive audit inventory
+        self.include_all    = include_all     # include non-WPS APs for non-associating audit inventory
         self.scan_retries   = 1 if no_retry else max(1, scan_retries)
         self._freq_cache: Dict[str, int] = {}  # BSSID -> MHz from last scan
 
@@ -6181,7 +6181,7 @@ class WiFiScanner:
             return None
 
         report = _build_wireless_audit_report(self.interface, list(networks.values()))
-        print('Wireless audit inventory (passive scan)')
+        print('Wireless audit inventory (non-associating scan)')
         print('{:<18} {:<25} {:<12} {:<6} {:<8} {:<5}'.format(
             'BSSID', 'SSID', 'Security', 'Ch', 'Signal', 'WPS'))
         for item in report['networks']:
@@ -6208,7 +6208,7 @@ class WiFiScanner:
 
 
 def _build_wireless_audit_report(interface: str, networks: list) -> dict:
-    """Build a conservative, credential-free report from passive scan metadata."""
+    """Build a conservative, credential-free report from wireless scan metadata."""
     records = []
     for network in networks:
         security = str(network.get('Security type') or 'Unknown')
@@ -6255,7 +6255,7 @@ def _build_wireless_audit_report(interface: str, networks: list) -> dict:
         'schema_version': 1,
         'tool': 'FARHAN-Shot',
         'tool_version': __version__,
-        'scan_type': 'passive_metadata_inventory',
+        'scan_type': 'non_associating_wireless_inventory',
         'interface': interface,
         'generated_at': datetime.now().astimezone().isoformat(),
         'network_count': len(records),
@@ -7732,7 +7732,7 @@ if __name__ == '__main__':
     # Scan
     parser.add_argument('--scan-only',     action='store_true', help='Scan WPS-enabled networks and print results')
     parser.add_argument('--audit-scan',    action='store_true',
-                        help='Passively inventory all visible Wi-Fi networks; no authentication or PIN attempts')
+                        help='Inventory all visible Wi-Fi networks without authentication or PIN attempts')
     parser.add_argument('--audit-json',    type=str, default=None, metavar='<file.json>',
                         help='Write the --audit-scan inventory to a JSON report')
     parser.add_argument('--channel',       type=int, metavar='<n>',
@@ -7949,7 +7949,7 @@ if __name__ == '__main__':
     if not ifaceUp(args.interface):
         die('Unable to up interface "{}"'.format(args.interface))
 
-    # -- Passive wireless audit: inventory all APs without entering attack flows ----
+    # -- Non-associating wireless audit: inventory AP metadata without attack flows --
     if args.audit_scan:
         scanner = WiFiScanner(
             args.interface,
