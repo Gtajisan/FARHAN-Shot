@@ -144,6 +144,19 @@ def setup_logger(log_dir: str = None) -> logging.Logger:
 # Module-level logger instance (handlers are added by setup_logger() at runtime)
 logger = logging.getLogger('farhan_shot')
 
+def _process_failure_message(process_name: str, returncode: int) -> str:
+    """Return a useful diagnostic for a failed native child process."""
+    if returncode < 0:
+        try:
+            signal_name = _signal.Signals(-returncode).name
+        except ValueError:
+            signal_name = f"SIGNAL_{-returncode}"
+        return f"{process_name} was terminated by {signal_name}"
+    if returncode == 139:
+        return f"{process_name} exited with status 139 (possible segmentation fault)"
+    return f"{process_name} exited with status {returncode}"
+
+
 # -- ANSI color definitions ------------------------------------------------------
 red = "\033[1;31m"
 green = "\033[1;32m"
@@ -4462,16 +4475,7 @@ class Companion:
             ret = self.wpas.poll()
             if ret is not None and ret != 0:
                 output, _ = self.wpas.communicate()
-                if ret < 0:
-                    try:
-                        signal_name = _signal.Signals(-ret).name
-                    except ValueError:
-                        signal_name = f'SIGNAL_{-ret}'
-                    detail = f'terminated by {signal_name}'
-                elif ret == 139:
-                    detail = 'exited with status 139 (possible segmentation fault)'
-                else:
-                    detail = f'exited with status {ret}'
+                detail = _process_failure_message('wpa_supplicant', ret)
                 raise RuntimeError(
                     f'wpa_supplicant {detail}. Check the installed build, driver, '
                     f'and kernel compatibility. Output: {output[-4000:]}'
@@ -4879,6 +4883,9 @@ class Companion:
             print(' '.join(cmd))
         r = subprocess.run(cmd, stdout=subprocess.PIPE,
                            stderr=sys.stdout, encoding='utf-8', errors='replace')
+        if r.returncode < 0 or r.returncode == 139:
+            print(f'{err} {_process_failure_message("pixiewps", r.returncode)}')
+            return False
         print(r.stdout)
         pin = _extract_pin(r.stdout)
         if pin:
@@ -4894,6 +4901,9 @@ class Companion:
             print(f'{info} {" ".join(force_cmd)}')
             r2 = subprocess.run(force_cmd, stdout=subprocess.PIPE,
                                 stderr=sys.stdout, encoding='utf-8', errors='replace')
+            if r2.returncode < 0 or r2.returncode == 139:
+                print(f'{err} {_process_failure_message("pixiewps", r2.returncode)}')
+                return False
             print(r2.stdout)
             pin = _extract_pin(r2.stdout)
             if pin:
