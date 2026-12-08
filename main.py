@@ -84,6 +84,21 @@ FS_HIDE_MAC      = False
 
 __version__ = '3.5.0'
 
+def _channel_band_from_frequency(freq: int) -> Tuple[int, str]:
+    """Map a Wi-Fi center frequency in MHz to its channel and band."""
+    if 2412 <= freq <= 2472:
+        return ((freq - 2407) // 5, '2.4G')
+    if freq == 2484:
+        return (14, '2.4G')
+    if 5000 <= freq <= 5895:
+        return ((freq - 5000) // 5, '5G')
+    if freq == 5935:
+        return (2, '6G')
+    if 5955 <= freq <= 7115:
+        return ((freq - 5950) // 5, '6G')
+    return (0, '?')
+
+
 def _default_vuln_list_path() -> str:
     """Return a writable per-user path, seeding it from the bundled reference file."""
     data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
@@ -5910,21 +5925,9 @@ class WiFiScanner:
             try:
                 freq = int(result.group(1))
                 networks[-1]['Freq'] = freq
-                if 2412 <= freq <= 2484:
-                    ch = (freq - 2412) // 5 + 1
-                    if freq == 2484:
-                        ch = 14
-                    networks[-1]['Channel'] = ch
-                    networks[-1]['Band'] = '2.4G'
-                elif 5160 <= freq <= 5885:
-                    networks[-1]['Channel'] = (freq - 5000) // 5
-                    networks[-1]['Band'] = '5G'
-                elif 5925 <= freq <= 7125:
-                    networks[-1]['Channel'] = (freq - 5950) // 5
-                    networks[-1]['Band'] = '6G'
-                else:
-                    networks[-1]['Channel'] = 0
-                    networks[-1]['Band'] = '?'
+                channel, band = _channel_band_from_frequency(freq)
+                networks[-1]['Channel'] = channel
+                networks[-1]['Band'] = band
             except (ValueError, TypeError):
                 pass
 
