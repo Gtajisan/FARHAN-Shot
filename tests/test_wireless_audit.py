@@ -64,3 +64,16 @@ def test_wireless_audit_report_is_written_as_json(tmp_path):
     assert saved["network_count"] == 0
     assert saved["interface"] == "wlan0"
     assert list(destination.parent.iterdir()) == [destination]
+
+
+from main import _channel_band_from_frequency
+
+
+def test_modern_wifi_frequency_to_channel_mapping():
+    assert _channel_band_from_frequency(2412) == (1, "2.4G")
+    assert _channel_band_from_frequency(2484) == (14, "2.4G")
+    assert _channel_band_from_frequency(5180) == (36, "5G")
+    assert _channel_band_from_frequency(5935) == (2, "6G")
+    assert _channel_band_from_frequency(5955) == (1, "6G")
+    assert _channel_band_from_frequency(7115) == (233, "6G")
+    assert _channel_band_from_frequency(8000) == (0, "?")
