@@ -4,7 +4,78 @@
 ================================================================
 
 ----------------------------------------------------------------
-LATEST — v3.4.0: OneShot-Extended (OSE) feature integration
+LATEST — v4.0.0: Pixie Dust multi-mode + PIN pull + key pull + token store
+Hash   : (pending)
+----------------------------------------------------------------
+SUMMARY:
+  Fixed the core WPS PIN attack paths (Pixie Dust, online bruteforce,
+  PIN prediction) and added a staged PIN pull pipeline, a key pull
+  helper and a persistent credential token store.  All code changes
+  are inside main.py; no new files were added.
+
+FIXES IN main.py:
+  [Online bruteforce — critical]
+  - __first_half_bruteforce / __second_half_bruteforce called
+    single_connection(bssid, pin) positionally.  After the `ssid`
+    parameter was inserted the PIN landed in `ssid` and `pin` stayed
+    None, so every bruteforce attempt opened the interactive PIN prompt
+    instead of trying the generated PIN.  Both call sites now pass
+    pin=pin explicitly.
+
+  [Pixie Dust]
+  - pixiewps command missed --r-nonce and --e-bssid although both were
+    already captured; both are now passed when available.
+  - __runPixiewps only ran pixiewps in auto mode.  It now tries the
+    chipset-hinted mode first (OUI table) and falls back through modes
+    1..5 (1 RT/MT/CL, 2 eCos simple, 3 RTL819x, 4 eCos simplest,
+    5 eCos Knuth), printing the mode name per attempt.
+  - "might be vulnerable" now auto-retries the same mode with --force.
+  - _extract_pin returned the literal string "''" for the <empty> PIN
+    (truthy) instead of an empty PIN; None is now the only failure
+    value and <empty> maps to ''.
+  - WPA-PSK is also extracted from pixiewps stdout when present.
+  - Non-interactive runs no longer block on the "use cached PIN?"
+    prompt (EOFError / non-tty guarded).
+  - --empty-pin no longer falls into the PIN prompt: single_connection
+    now distinguishes pin=None (not supplied) from pin='' (empty PIN).
+  - --pixie-mode <1-5> forces a single pixiewps mode.
+  - Parse "WPS: E-SNonce1/2" (Registrar role decrypted secret nonces).
+  - Parse "WPS: SSID" from the WPS credential for a reliable ESSID.
+  - "First half of the PIN is valid" now fires on Building Message M6
+    (wpa_supplicant is the Registrar in WPS_REG mode, so it builds M6
+    only after validating the AP's E-SNonce1).
+  - WSC_NACK: also detect wpa_supplicant building/sending a NACK so a
+    wrong-PIN attempt ends immediately instead of waiting for timeout.
+
+  [PIN prediction]
+  - WPSpin.getList() / --all-pins now include the MAC-prefix PINs from
+    assets/pins.csv (previously skipped).
+  - WPSVulnEngine._ordered_pins() now includes the pins.csv PINs and
+    the empty-PIN sentinel is no longer dropped by the falsy check.
+
+  [Parsing]
+  - get_hex() prefers the hexdump(len=N): payload and no longer gets
+    confused by colon-separated byte dumps.
+
+NEW IN main.py:
+  - CredentialTokenStore: persistent PIN+PSK tokens per BSSID in
+    ~/.FARHAN-Shot/tokens/tokens.json (chmod 600); every successful
+    crack stores a token automatically.
+  - -P / --pin-pull: staged pipeline
+      0 token replay
+      1 PIN DB + SSID hints + vendor PIN prediction
+      2 Pixie Dust (multi-mode)
+      3 null PIN (00000000)
+      4 WPS PBC
+      5 optional bruteforce (when -B is also given)
+  - --key-pull: use a known PIN (-p) or a stored token to pull the PSK.
+  - --token-list / --token-export <file> / --token-import <file>
+  - --no-token: disable the credential token store.
+  - usage() updated (v4.0.0, new flags, examples); version bumped to
+    4.0.0 in main.py and VERSION.
+
+----------------------------------------------------------------
+v3.4.0: OneShot-Extended (OSE) feature integration
 Hash   : (pending)
 ----------------------------------------------------------------
 SUMMARY:
