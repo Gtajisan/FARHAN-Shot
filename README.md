@@ -9,7 +9,7 @@
 
 **FARHAN-Shot** — WPS Penetration Testing Tool
 
-[![Version](https://img.shields.io/badge/version-3.5.0-brightgreen)](https://github.com/Gtajisan/FARHAN-Shot)
+[![Version](https://img.shields.io/badge/version-4.0.0-brightgreen)](https://github.com/Gtajisan/FARHAN-Shot)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Kali%20%7C%20Termux-blue)](https://termux.com)
 [![License](https://img.shields.io/badge/license-GPL--3.0-lightgrey)](LICENSE)
 [![Author](https://img.shields.io/badge/author-Gtajisan-informational)](https://github.com/Gtajisan)
@@ -38,6 +38,8 @@ FARHAN-Shot automates WPS attacks against Wi-Fi routers. No monitor mode needed 
 | Pixie Dust — offline PIN crack | `-K` | Fast |
 | PIN Bruteforce — ~11k combinations | `-B` | Slow |
 | Push-Button Connect — no PIN | `--pbc` | Instant |
+| PIN pull pipeline — staged, token -> DB -> prediction -> Pixie -> null/PBC | `-P` | Fast |
+| Key pull — PIN or token -> WPA PSK | `--key-pull` | Fast |
 
 ---
 
@@ -121,7 +123,13 @@ sudo python3 main.py -i wlan0 -b AA:BB:CC:DD:EE:FF -K -w -o results.json
 | `-B` | PIN Bruteforce |
 | `--pbc` | Push-Button Connect |
 | `-p` | Use a specific PIN |
-| `--all-pins` | Try all 108+ algorithm PINs |
+| `--all-pins` | Try all 108+ algorithm PINs (incl. assets/pins.csv) |
+| `-P` | PIN pull pipeline (token, PIN DB, prediction, Pixie Dust, null PIN, PBC) |
+| `--key-pull` | Pull the WPA PSK using a known PIN (`-p`) or stored token |
+| `--pixie-mode` | Force one pixiewps mode (1-5) |
+| `--token-list` | List stored credential tokens |
+| `--token-export` / `--token-import` | Export / import credential tokens (JSON) |
+| `--no-token` | Disable the credential token store |
 | `--scan-only` | Scan and exit |
 | `--channel` | Limit scan to one channel |
 | `-F` | Force full PIN range in Pixie Dust |
