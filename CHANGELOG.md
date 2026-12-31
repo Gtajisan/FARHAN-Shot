@@ -4,7 +4,68 @@
 ================================================================
 
 ----------------------------------------------------------------
-LATEST — v4.0.0: Pixie Dust multi-mode + PIN pull + key pull + token store
+LATEST — v4.1.0: CSV PIN engine + long-range profile + wide Wi-Fi + --full pipeline
+Hash   : (pending)
+----------------------------------------------------------------
+SUMMARY:
+  v4.1.0 turns the tool into a merged all-in-one framework: external CSV
+  PIN sources, a long-distance attack profile, multi-band / multi-driver
+  Wi-Fi support, an offline Pixie Dust cracking path and a single --full
+  pipeline that chains every attack feature.  All code changes are in
+  main.py; no new files were added.
+
+NEW IN main.py:
+  [CSV PIN handling]
+  - --pin-csv <file.csv> (repeatable): loads candidate PINs from CSV/TXT.
+    Auto-detects delimiter (, ; tab), column order, optional headers and
+    'pin= / bssid= / prefix= / ssid= / vendor=' key=value cells.
+    Accepts 4/7/8-digit PINs; 7-digit values get their checksum appended.
+    Bare pin lists and the bundled assets/pins.csv layout both work.
+  - CSV entries matched by BSSID prefix and/or SSID before use, cached
+    per path for the process lifetime.
+  - --pin-csv-export <file.csv>: writes the generated candidate PIN list
+    for a --bssid (pin,bssid_prefix,ssid,source) and exits.
+  - Custom CSV PINs are merged into WPSpin.getList(), --all-pins, -P and
+    --full, so every PIN consumer picks them up automatically.
+  - --pin-csv on its own falls back to --all-pins mode.
+
+  [Long-range / distant-AP profile]
+  - --long-range / --far: timeout 60s, m57-timeout 1.2s, stall limit 45s,
+    scan wait 2.5s, Pixie drain window 3s, 3 handshake retries per PIN,
+    3 full Pixie capture retries, 6 iw scan retries, auto TX power 20 dBm.
+  - --retries <n>: extra WPS handshake attempts per PIN on timeout/stall.
+  - --pixie-retries <n>: full Pixie Dust capture retries on incomplete data.
+  - --tx-power <dBm>: set interface TX power directly.
+  - Companion.single_connection retries the handshake on stall/timeout.
+
+  [Wider Wi-Fi / hardware support]
+  - --band <2.4G|5G|6G|all>: band filter applied in the scan pipeline
+    (aliases such as 2g, 24g, 5, 6g, any are accepted).
+  - --driver <list>: wpa_supplicant driver list; auto-falls back through
+    nl80211 -> wext -> hostapd -> wired when a driver backend fails.
+  - Channel 14 (2484 MHz) handled consistently in band/channel mapping.
+
+  [Pixie Dust upgrades]
+  - --pixie-dump <file.json>: saves the captured Pixie dataset to JSON.
+  - --pixie-load <file.json>: cracks a saved dataset offline with pixiewps
+    (no radio / interface needed), honoring --pixie-mode and --pixie-force.
+  - Offline result extraction handles <empty>, 4/7/8-digit PINs and
+    WPA-PSK lines.
+
+  [Merged all-in-one pipeline]
+  - --full: token replay -> custom CSV PINs -> SSID hints -> vendor/PIN DB
+    (confidence ordered) -> Pixie Dust (multi-mode, retries) -> null/empty
+    PIN -> PBC -> wordlist (when --wordlist is given) -> online bruteforce.
+  - --no-bruteforce: skip the final online bruteforce stage of --full.
+
+DOCS / VERSION:
+  - __version__ / VERSION / banner / usage text bumped to 4.1.0.
+  - usage() documents the new CSV / long-range / band / driver / --full flags
+    and adds examples.
+  - README version badge updated to 4.1.0.
+
+----------------------------------------------------------------
+v4.0.0: Pixie Dust multi-mode + PIN pull + key pull + token store
 Hash   : (pending)
 ----------------------------------------------------------------
 SUMMARY:

@@ -9,7 +9,7 @@
 
 **FARHAN-Shot** — WPS Penetration Testing Tool
 
-[![Version](https://img.shields.io/badge/version-4.0.0-brightgreen)](https://github.com/Gtajisan/FARHAN-Shot)
+[![Version](https://img.shields.io/badge/version-4.1.0-brightgreen)](https://github.com/Gtajisan/FARHAN-Shot)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Kali%20%7C%20Termux-blue)](https://termux.com)
 [![License](https://img.shields.io/badge/license-GPL--3.0-lightgrey)](LICENSE)
 [![Author](https://img.shields.io/badge/author-Gtajisan-informational)](https://github.com/Gtajisan)
